@@ -1,0 +1,390 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const CFG = window.CONFIG || {};
+
+/* ---------- Bikram Sambat helpers (approximate conversion) ---------- */
+const MN = ['Baisakh','Jestha','Ashadh','Shrawan','Bhadra','Ashwin','Kartik','Mangsir','Poush','Magh','Falgun','Chaitra'];
+const ML = [31,31,32,31,31,30,30,30,29,30,30,30];
+const ANCH = Date.UTC(2026,3,14), YL = 365.2425, DAY = 864e5;   // 1 Baisakh 2083 = 14 Apr 2026
+const yStart = y => Math.round((y - 2083) * YL);
+function bs2ms(y,m,d){ let n = yStart(y); for (let i=0;i<m-1;i++) n += ML[i]; return ANCH + (n + d - 1) * DAY; }
+function ms2bs(ms){
+  const df = Math.round((ms - ANCH) / DAY); let y = 2083 + Math.floor(df / YL);
+  while (df < yStart(y)) y--; while (df >= yStart(y+1)) y++;
+  let r = df - yStart(y), m = 0; while (r >= ML[m]) { r -= ML[m]; m++; }
+  return {y, m: m+1, d: r+1};
+}
+const fmt = o => o ? o.d + ' ' + MN[o.m-1] + ' ' + o.y : '—';
+const now = new Date(), todayMs = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+const tb = ms2bs(todayMs);
+$('today').textContent = 'Today: ' + fmt(tb) + ' BS';
+
+/* ---------- IndexedDB ---------- */
+let dbp;
+function idb(){
+  return dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('tanker-tracker', 1);
+    r.onupgradeneeded = () => { const d = r.result;
+      d.createObjectStore('trucks', {keyPath:'id'});
+      d.createObjectStore('photos', {keyPath:'id'});
+      d.createObjectStore('meta', {keyPath:'k'}); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+}
+function tx(store, mode, fn){
+  return idb().then(d => new Promise((res, rej) => {
+    const t = d.transaction(store, mode); let q;
+    try { q = fn(t.objectStore(store)); } catch(e){ rej(e); return; }
+    t.oncomplete = () => res(q && q.result);
+    t.onerror = t.onabort = () => rej(t.error);
+  }));
+}
+const dbAll = s => tx(s,'readonly',o => o.getAll());
+const dbGet = (s,k) => tx(s,'readonly',o => o.get(k));
+const dbPut = (s,v) => tx(s,'readwrite',o => o.put(v));
+const dbDel = (s,k) => tx(s,'readwrite',o => o.delete(k));
+const getMeta = async k => { const r = await dbGet('meta', k); return r ? r.v : null; };
+const setMeta = (k,v) => dbPut('meta', {k, v});
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+
+/* ---------- state ---------- */
+let trucks = [], limit = 50, editing = null, newBlob = null, urls = [];
+
+/* ---------- helpers ---------- */
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const tel = p => p ? `<a href="tel:${esc(p)}">${esc(p)}</a>` : '';
+function status(t){
+  if (!t.next) return {t:'No date', c:'warn', n:9999};
+  const n = Math.round((bs2ms(t.next.y, t.next.m, t.next.d) - todayMs) / DAY);
+  if (n < 0) return {t:'Expired ' + (-n) + ' day' + (n === -1 ? '' : 's') + ' ago', c:'bad', n};
+  if (n === 0) return {t:'Expires today', c:'bad', n};
+  if (n <= 30) return {t:n + ' days left', c:'warn', n};
+  return {t:n + ' days left', c:'ok', n};
+}
+function ask(h, t, ok, danger){
+  return new Promise(res => {
+    $('cfh').textContent = h; $('cft').textContent = t; $('cfy').textContent = ok;
+    $('cfy').className = danger ? 'bad' : '';
+    const done = v => { $('cf').onclose = null; $('cf').close(); res(v); };
+    $('cfy').onclick = () => done(true); $('cfn').onclick = () => done(false);
+    $('cf').onclose = () => res(false);
+    $('cf').showModal();
+  });
+}
+
+/* ---------- list ---------- */
+async function render(){
+  urls.forEach(u => URL.revokeObjectURL(u)); urls = [];
+  const q = $('q').value.trim().toLowerCase();
+  const all = trucks.map(t => ({t, s: status(t)}));
+  $('s1').textContent = all.length;
+  $('s2').textContent = all.filter(x => x.s.n >= 0 && x.s.n <= 30).length;
+  $('s3').textContent = all.filter(x => x.s.n < 0).length;
+  const f = all.filter(x => !q || [x.t.no, x.t.route, x.t.dn, x.t.on].join(' ').toLowerCase().includes(q))
+               .sort((a,b) => a.s.n - b.s.n);
+  if (!f.length){
+    $('list').innerHTML = '<div class="empty">' + (trucks.length ? 'No match found' : 'No tankers yet.<br>Tap “+ Add” to add the first one.') + '</div>';
+    return;
+  }
+  $('list').innerHTML = f.slice(0, limit).map(({t,s}) => `<div class="card">
+    ${t.photoId ? `<img class="thumb" data-ph="${t.photoId}" alt="Certificate">` : '<div class="thumb nophoto">No photo</div>'}
+    <div class="info">
+      <div class="no">${esc(t.no)}</div>
+      <div class="row">Route: ${esc(t.route) || '—'}</div>
+      <div class="row">Last calibration: ${fmt(t.last)}</div>
+      <div class="row">Next calibration: <b>${fmt(t.next)}</b></div>
+      <span class="tag ${s.c}">${s.t}</span>
+      <div class="row">Owner: ${esc(t.on) || '—'} ${tel(t.op)}</div>
+      <div class="row">Driver: ${esc(t.dn) || '—'} ${tel(t.dp)}</div>
+      <div class="acts"><button data-r="${t.id}">Renew</button><button class="g" data-e="${t.id}">Edit</button><button class="d" data-x="${t.id}">Delete</button></div>
+    </div></div>`).join('') +
+    (f.length > limit ? `<button class="g wide" id="more">Show more (${f.length - limit} left)</button>` : '');
+  document.querySelectorAll('img[data-ph]').forEach(async img => {
+    try { const p = await dbGet('photos', img.dataset.ph);
+      if (p) { const u = URL.createObjectURL(p.blob); urls.push(u); img.src = u; } } catch(e){}
+  });
+}
+$('q').oninput = () => { limit = 50; render(); };
+$('list').onclick = async e => {
+  const b = e.target.closest('button,img'); if (!b) return;
+  if (b.id === 'more') { limit += 50; render(); return; }
+  if (b.dataset.ph) { const p = await dbGet('photos', b.dataset.ph);
+    if (p) { const u = URL.createObjectURL(p.blob); $('bigimg').onload = () => URL.revokeObjectURL(u); $('bigimg').src = u; $('bigd').showModal(); } return; }
+  const id = b.dataset.r || b.dataset.e || b.dataset.x; const t = trucks.find(x => x.id === id); if (!t) return;
+  if (b.dataset.e) openForm(t, 'Edit tanker');
+  else if (b.dataset.r) openForm({...t, last:{y:tb.y,m:tb.m,d:tb.d}, next:{y:tb.y+1,m:tb.m,d:Math.min(tb.d, ML[tb.m-1])}}, 'Renew calibration',
+      'Take a photo of the NEW certificate and check the dates. The old photo is kept until you take a new one.');
+  else if (b.dataset.x) {
+    if (await ask('Delete tanker?', 'Delete ' + t.no + '? This cannot be undone. (A copy already in Google Drive stays there.)', 'Yes, delete', true)) {
+      await dbDel('trucks', t.id); if (t.photoId) await dbDel('photos', t.photoId);
+      trucks = trucks.filter(x => x.id !== t.id); render();
+    }
+  }
+};
+$('bigx').onclick = () => $('bigd').close();
+
+/* ---------- form ---------- */
+function mkDate(box, v){
+  const ys = []; for (let y = tb.y - 6; y <= tb.y + 6; y++) ys.push(y);
+  if (v && !ys.includes(v.y)) ys.push(v.y); ys.sort();
+  box.innerHTML = '<select aria-label="Year">' + ys.map(y => `<option>${y}</option>`).join('') + '</select>' +
+    '<select aria-label="Month">' + MN.map((m,i) => `<option value="${i+1}">${m}</option>`).join('') + '</select>' +
+    '<select aria-label="Day">' + Array.from({length:32}, (_,i) => `<option>${i+1}</option>`).join('') + '</select>';
+  const s = box.querySelectorAll('select'); const o = v || tb;
+  s[0].value = o.y; s[1].value = o.m; s[2].value = o.d;
+}
+const rd = box => { const s = box.querySelectorAll('select'); return {y:+s[0].value, m:+s[1].value, d:+s[2].value}; };
+
+function openForm(t, title, hint){
+  editing = t || null; newBlob = null; stopCam();
+  $('ft').textContent = title || 'Add tanker';
+  $('no').value = t ? t.no : ''; $('route').value = t ? t.route || '' : '';
+  $('on').value = t ? t.on || '' : ''; $('op').value = t ? t.op || '' : '';
+  $('dn').value = t ? t.dn || '' : ''; $('dp').value = t ? t.dp || '' : '';
+  mkDate($('d1'), t && t.last); mkDate($('d2'), t && t.next);
+  $('fmsg').textContent = hint || ''; $('fmsg').style.color = 'var(--mut)';
+  $('pv').hidden = true; $('file').value = ''; $('file2').value = '';
+  if (t && t.photoId) dbGet('photos', t.photoId).then(p => { if (p && !newBlob) showPv(p.blob); });
+  $('dlg').showModal();
+}
+function showPv(blob){ const u = URL.createObjectURL(blob); $('pv').onload = () => URL.revokeObjectURL(u); $('pv').src = u; $('pv').hidden = false; }
+$('add').onclick = () => { openForm(null); $('cam').click(); };
+$('cancel').onclick = () => $('dlg').close();
+$('dlg').addEventListener('close', stopCam);
+
+function shrink(file){
+  return new Promise((res, rej) => {
+    const im = new Image(), u = URL.createObjectURL(file);
+    im.onload = () => {
+      const k = Math.min(1, 1400 / Math.max(im.width, im.height));
+      const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+      c.toBlob(b => b ? res(b) : rej(new Error('Could not read photo')), 'image/jpeg', .8);
+    };
+    im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('Could not read photo')); };
+    im.src = u;
+  });
+}
+async function gotFile(f){
+  if (!f) return;
+  try { newBlob = await shrink(f); showPv(newBlob); $('fmsg').textContent = ''; }
+  catch(e){ $('fmsg').style.color = 'var(--bad)'; $('fmsg').textContent = e.message; }
+}
+$('file').onchange = e => gotFile(e.target.files[0]);
+$('file2').onchange = e => gotFile(e.target.files[0]);
+$('gal').onclick = () => $('file').click();
+
+let stream = null;
+function stopCam(){ if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } $('camBox').hidden = true; $('cam').hidden = false; }
+$('cam').onclick = async () => {
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw 0;
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080}}, audio:false});
+    $('vid').srcObject = stream; $('camBox').hidden = false; $('cam').hidden = true;
+  } catch(e){
+    $('fmsg').style.color = 'var(--mut)';
+    $('fmsg').textContent = 'Camera did not open inside the app — using the phone camera instead.';
+    try { $('file2').click(); } catch(_){}
+  }
+};
+$('snap').onclick = () => {
+  const v = $('vid'); if (!v.videoWidth) return;
+  const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0);
+  c.toBlob(b => { stopCam(); gotFile(new File([b], 'cert.jpg', {type:'image/jpeg'})); }, 'image/jpeg', .92);
+};
+$('camX').onclick = stopCam;
+
+$('save').onclick = async () => {
+  const no = $('no').value.trim();
+  if (!no) { $('fmsg').style.color = 'var(--bad)'; $('fmsg').textContent = 'Enter the truck number.'; $('no').focus(); return; }
+  const o = {id: editing ? editing.id : uid(), no, last: rd($('d1')), next: rd($('d2')),
+    route: $('route').value.trim(), on: $('on').value.trim(), op: $('op').value.trim(),
+    dn: $('dn').value.trim(), dp: $('dp').value.trim(),
+    photoId: editing ? editing.photoId || null : null, photoDrive: editing ? editing.photoDrive || null : null,
+    updated: Date.now()};
+  try {
+    if (newBlob) {
+      const old = o.photoId; o.photoId = uid(); o.photoDrive = null;
+      await dbPut('photos', {id: o.photoId, blob: newBlob});
+      if (old) await dbDel('photos', old);
+    }
+    await dbPut('trucks', o);
+  } catch(e){ $('fmsg').style.color = 'var(--bad)'; $('fmsg').textContent = 'Could not save on this phone (storage full?).'; return; }
+  const i = trucks.findIndex(x => x.id === o.id); if (i >= 0) trucks[i] = o; else trucks.push(o);
+  $('dlg').close(); render();
+};
+
+/* ---------- CSV export / import ---------- */
+$('exp').onclick = () => {
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const rows = [['Truck no','Last calibration (BS)','Next calibration (BS)','Status','Route','Owner','Owner phone','Driver','Driver phone']];
+  trucks.map(t => ({t, s: status(t)})).sort((a,b) => a.s.n - b.s.n)
+    .forEach(({t,s}) => rows.push([t.no, fmt(t.last), fmt(t.next), s.t, t.route, t.on, t.op, t.dn, t.dp]));
+  const blob = new Blob(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n')], {type:'text/csv'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `tankers-${tb.y}-${tb.m}-${tb.d}.csv`; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+function parseCSV(t){
+  t = t.replace(/^\ufeff/, ''); const rows = []; let r = [], c = '', q = false;
+  for (let i = 0; i < t.length; i++){ const ch = t[i];
+    if (q){ if (ch === '"'){ if (t[i+1] === '"'){ c += '"'; i++; } else q = false; } else c += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ',') { r.push(c); c = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && t[i+1] === '\n') i++; r.push(c); c = ''; rows.push(r); r = []; }
+    else c += ch; }
+  if (c !== '' || r.length) { r.push(c); rows.push(r); }
+  return rows.filter(x => x.some(v => v.trim()));
+}
+function parseFmt(t){
+  const m = String(t || '').trim().match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/); if (!m) return null;
+  const i = MN.findIndex(n => n.toLowerCase() === m[2].toLowerCase()); return i < 0 ? null : {y:+m[3], m:i+1, d:+m[1]};
+}
+$('imp').onclick = () => $('impf').click();
+$('impf').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const rows = parseCSV(await f.text());
+  if (!rows.length || !/truck/i.test(rows[0][0] || '')) { setBk('⚠ This does not look like a CSV exported from this app.', true); return; }
+  const list = rows.slice(1).filter(r => (r[0] || '').trim()).map(r => ({no:r[0].trim(), last:parseFmt(r[1]), next:parseFmt(r[2]),
+    route:(r[4]||'').trim(), on:(r[5]||'').trim(), op:(r[6]||'').trim(), dn:(r[7]||'').trim(), dp:(r[8]||'').trim()}));
+  if (!list.length) { setBk('⚠ No tankers found in the file.', true); return; }
+  const have = list.filter(x => trucks.some(t => t.no === x.no)).length;
+  if (!await ask('Import ' + list.length + ' tankers?', have + ' already exist and will be updated (photos are kept). ' + (list.length - have) + ' will be added. Photos are not part of a CSV file.', 'Yes, import')) return;
+  let n = 0;
+  for (const x of list){
+    const ex = trucks.find(t => t.no === x.no);
+    const o = {...(ex || {}), ...x, id: ex ? ex.id : uid(), updated: Date.now()};
+    if (ex){ if (!x.last) o.last = ex.last; if (!x.next) o.next = ex.next; }
+    await dbPut('trucks', o);
+    const i = trucks.findIndex(t => t.id === o.id); if (i >= 0) trucks[i] = o; else trucks.push(o);
+    if (++n % 25 === 0) setBk('Importing ' + n + ' / ' + list.length + ' …');
+  }
+  render(); setBk('✅ Imported ' + n + ' tankers from CSV.');
+};
+
+/* ---------- Google Drive backup ---------- */
+const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+let token = null, tokExp = 0, tc = null, busy = false;
+const cfgOK = () => CFG.GOOGLE_CLIENT_ID && !/PASTE/.test(CFG.GOOGLE_CLIENT_ID);
+function setBk(t, err){ const b = $('bk'); b.textContent = t; b.className = 'bk' + (err ? ' err' : ''); }
+async function showBk(){
+  if (!cfgOK()) { setBk('Google Drive backup is not set up yet (add your Client ID in config.js — see README).'); return; }
+  const t = await getMeta('lastBackup'), n = await getMeta('lastBackupCount');
+  if (!t) { setBk('No backup yet. Tap “Backup now” to copy your data to Google Drive.', true); return; }
+  const hrs = (Date.now() - t) / 36e5, d = new Date(t);
+  setBk('Last backup: ' + d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) + ' · ' + n + ' tankers' +
+    (hrs > 24 ? ' — backup is due, tap “Backup now”.' : ' ✓'), hrs > 24);
+}
+function getToken(interactive){
+  return new Promise((res, rej) => {
+    if (token && Date.now() < tokExp - 60000) return res(token);
+    if (!cfgOK()) return rej(new Error('Set GOOGLE_CLIENT_ID in config.js first (see README).'));
+    if (!window.google || !google.accounts) return rej(new Error('Google sign-in did not load. Check the internet connection.'));
+    if (!tc) tc = google.accounts.oauth2.initTokenClient({client_id: CFG.GOOGLE_CLIENT_ID, scope: SCOPE, callback: () => {}});
+    tc.callback = r => { if (r.error) return rej(new Error('Google sign-in: ' + r.error));
+      token = r.access_token; tokExp = Date.now() + (r.expires_in || 3600) * 1000; localStorage.setItem('gd_connected', '1'); res(token); };
+    tc.error_callback = e => rej(new Error('Google sign-in was not completed (' + (e.type || 'closed') + ').'));
+    tc.requestAccessToken({prompt: interactive ? (localStorage.getItem('gd_connected') ? '' : 'consent') : 'none'});
+  });
+}
+async function gfetch(url, opt = {}){
+  const {interactive, ...o} = opt;
+  const t = await getToken(interactive);
+  const r = await fetch(url, {...o, headers: {...(o.headers || {}), Authorization: 'Bearer ' + t}});
+  if (r.status === 401) { token = null; throw new Error('Google sign-in expired. Tap “Backup now” again.'); }
+  if (!r.ok) throw new Error('Drive error ' + r.status + ' ' + (await r.text()).slice(0, 140));
+  return r;
+}
+const J = {'Content-Type':'application/json'};
+async function ensureFolder(it){
+  let id = await getMeta('folderId');
+  if (id) { try { const j = await (await gfetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=id,trashed`, {interactive: it})).json();
+      if (!j.trashed) return id; } catch(e){ if (!/ 404 /.test(e.message)) throw e; } }
+  const q = encodeURIComponent("name='Tanker Backup' and mimeType='application/vnd.google-apps.folder' and trashed=false");
+  const j = await (await gfetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`, {interactive: it})).json();
+  if (j.files && j.files[0]) id = j.files[0].id;
+  else id = (await (await gfetch('https://www.googleapis.com/drive/v3/files?fields=id', {method:'POST', interactive: it, headers: J,
+    body: JSON.stringify({name:'Tanker Backup', mimeType:'application/vnd.google-apps.folder'})})).json()).id;
+  await setMeta('folderId', id); return id;
+}
+async function upload(name, mime, blob, parent, existingId){
+  const meta = existingId ? {name} : {name, parents: [parent]}, b = 'tt' + Math.random().toString(36).slice(2);
+  const body = new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${mime}\r\n\r\n`, blob, `\r\n--${b}--`]);
+  const url = existingId ? `https://www.googleapis.com/upload/drive/v3/files/${existingId}?uploadType=multipart&fields=id`
+                         : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id';
+  const r = await gfetch(url, {method: existingId ? 'PATCH' : 'POST', headers: {'Content-Type': 'multipart/related; boundary=' + b}, body});
+  return (await r.json()).id;
+}
+const safe = s => String(s).replace(/[^\w\u0900-\u097F-]+/g, '_').slice(0, 40);
+
+async function backupNow(it){
+  if (busy) return; busy = true; $('bkNow').disabled = true;
+  try {
+    setBk('Signing in to Google…'); await getToken(it);
+    const folder = await ensureFolder(it);
+    const todo = trucks.filter(t => t.photoId && !t.photoDrive); let n = 0;
+    for (const t of todo){
+      const p = await dbGet('photos', t.photoId); if (!p) continue;
+      t.photoDrive = await upload(safe(t.no) + '_' + t.photoId + '.jpg', 'image/jpeg', p.blob, folder);
+      await dbPut('trucks', t); setBk('Uploading photos ' + (++n) + ' / ' + todo.length + ' …');
+    }
+    setBk('Saving data file…');
+    const blob = new Blob([JSON.stringify({app:'tanker-tracker', version:1, exportedAt:new Date().toISOString(), trucks})], {type:'application/json'});
+    let fid = await getMeta('dataFileId');
+    try { fid = await upload('data.json', 'application/json', blob, folder, fid); }
+    catch(e){ if (fid && / 404 /.test(e.message)) fid = await upload('data.json', 'application/json', blob, folder, null); else throw e; }
+    await setMeta('dataFileId', fid); await setMeta('lastBackup', Date.now()); await setMeta('lastBackupCount', trucks.length);
+    await showBk();
+  } catch(e){ setBk('⚠ ' + (it ? e.message : 'Daily backup could not run on its own — tap “Backup now”. (' + e.message + ')'), true); }
+  finally { busy = false; $('bkNow').disabled = false; }
+}
+$('bkNow').onclick = () => backupNow(true);
+
+$('rest').onclick = async () => {
+  if (busy) return;
+  if (!await ask('Restore from Google Drive?', 'This copies the tankers and photos from your “Tanker Backup” folder into this phone. Tankers with the same ID are replaced by the backup version.', 'Yes, restore')) return;
+  busy = true;
+  try {
+    setBk('Signing in to Google…'); await getToken(true);
+    const folder = await ensureFolder(true);
+    const q = encodeURIComponent(`name='data.json' and '${folder}' in parents and trashed=false`);
+    const j = await (await gfetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`, {interactive: true})).json();
+    if (!j.files || !j.files[0]) throw new Error('No backup found in the “Tanker Backup” folder.');
+    const data = await (await gfetch(`https://www.googleapis.com/drive/v3/files/${j.files[0].id}?alt=media`, {interactive: true})).json();
+    const list = data.trucks || []; let n = 0, miss = 0;
+    for (const t of list){
+      if (t.photoId && t.photoDrive && !(await dbGet('photos', t.photoId))){
+        try { const blob = await (await gfetch(`https://www.googleapis.com/drive/v3/files/${t.photoDrive}?alt=media`, {interactive: true})).blob();
+          await dbPut('photos', {id: t.photoId, blob}); } catch(e){ miss++; t.photoDrive = null; }
+      }
+      await dbPut('trucks', t);
+      const i = trucks.findIndex(x => x.id === t.id); if (i >= 0) trucks[i] = t; else trucks.push(t);
+      if (++n % 10 === 0) setBk('Restoring ' + n + ' / ' + list.length + ' …');
+    }
+    await setMeta('dataFileId', j.files[0].id); render();
+    setBk('✅ Restored ' + n + ' tankers.' + (miss ? ' ' + miss + ' photo(s) could not be downloaded.' : ''));
+  } catch(e){ setBk('⚠ ' + e.message, true); }
+  finally { busy = false; }
+};
+
+/* ---------- install button ---------- */
+let dip = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); dip = e; $('inst').hidden = false; });
+$('inst').onclick = async () => { if (!dip) return; dip.prompt(); await dip.userChoice; dip = null; $('inst').hidden = true; };
+addEventListener('appinstalled', () => { $('inst').hidden = true; });
+
+/* ---------- start ---------- */
+(async function init(){
+  try { trucks = await dbAll('trucks'); }
+  catch(e){ setBk('⚠ This browser blocked local storage, so data cannot be saved. Try Chrome or Safari (not private mode).', true); }
+  render(); showBk();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Daily automatic backup: tries quietly once when the app opens; if Google needs a tap, it shows a reminder.
+  const last = await getMeta('lastBackup');
+  if (cfgOK() && localStorage.getItem('gd_connected') && (!last || Date.now() - last > 864e5) && trucks.length){
+    let tries = 0; const t = setInterval(() => { if (window.google && google.accounts) { clearInterval(t); backupNow(false); } else if (++tries > 20) clearInterval(t); }, 500);
+  }
+})();

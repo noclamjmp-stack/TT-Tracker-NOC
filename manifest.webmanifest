@@ -1,0 +1,16 @@
+{
+  "name": "Tanker Calibration Tracker",
+  "short_name": "Tanker Tracker",
+  "description": "Track tanker truck calibration certificates and next calibration dates.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f4c75",
+  "theme_color": "#0f4c75",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
