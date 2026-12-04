@@ -49,8 +49,10 @@
 
   <label>Certificate photo</label>
   <button type="button" id="cam" class="big">📷 Open camera</button>
+  <button type="button" class="g wide" id="nat">📱 Use phone camera app (no zoom problem)</button>
   <div id="camBox" hidden>
     <video id="vid" playsinline autoplay muted></video>
+    <div id="zoomRow" hidden><label for="zoom">Zoom (move left to zoom out)</label><input id="zoom" type="range"></div>
     <div class="fa"><button type="button" class="g" id="camX">Close</button><button type="button" id="snap">📸 Take photo</button></div>
   </div>
   <button type="button" class="g wide" id="gal">🖼 Choose from gallery</button>

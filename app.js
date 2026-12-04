@@ -180,14 +180,27 @@ function stopCam(){ if (stream) { stream.getTracks().forEach(t => t.stop()); str
 $('cam').onclick = async () => {
   try {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw 0;
-    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080}}, audio:false});
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}, audio:false});
     $('vid').srcObject = stream; $('camBox').hidden = false; $('cam').hidden = true;
+    setupZoom(stream.getVideoTracks()[0]);
   } catch(e){
     $('fmsg').style.color = 'var(--mut)';
     $('fmsg').textContent = 'Camera did not open inside the app — using the phone camera instead.';
     try { $('file2').click(); } catch(_){}
   }
 };
+function setupZoom(track){
+  $('zoomRow').hidden = true;
+  try {
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if (!caps.zoom) return;
+    const z = $('zoom'); z.min = caps.zoom.min; z.max = caps.zoom.max; z.step = caps.zoom.step || 0.1; z.value = caps.zoom.min;
+    track.applyConstraints({advanced:[{zoom: caps.zoom.min}]}).catch(() => {});
+    z.oninput = () => track.applyConstraints({advanced:[{zoom: +z.value}]}).catch(() => {});
+    $('zoomRow').hidden = false;
+  } catch(e){}
+}
+$('nat').onclick = () => $('file2').click();
 $('snap').onclick = () => {
   const v = $('vid'); if (!v.videoWidth) return;
   const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
