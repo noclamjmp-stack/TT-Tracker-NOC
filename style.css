@@ -70,3 +70,6 @@ img.avatar{cursor:pointer}
 .stats .stat span{font-weight:600}
 .tag.bad{background:#fde8e7}.tag.warn{background:#fff3cd}.tag.ok{background:#e6f4ea}
 .card{box-shadow:0 1px 3px rgba(10,40,80,.08)}
+/* Owner (teal) and Driver (purple): name + phone share one colour each, semi-bold */
+.info .row:nth-last-of-type(3),.info .row:nth-last-of-type(3) a{color:#0b6b5e;font-weight:600}
+.info .row:nth-last-of-type(2),.info .row:nth-last-of-type(2) a{color:#5b3fa6;font-weight:600}
