@@ -33,7 +33,7 @@ function ms2bs(ms){
 const fmt = o => o ? o.d + ' ' + MN[o.m-1] + ' ' + o.y : '—';
 const now = new Date(), todayMs = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
 const tb = ms2bs(todayMs);
-$('today').textContent = 'Today: ' + fmt(tb) + ' BS · v5';
+$('today').textContent = 'Today: ' + fmt(tb) + ' BS · v6';
 
 /* ---------- IndexedDB ---------- */
 let dbp;
@@ -104,7 +104,6 @@ async function render(){
     return;
   }
   $('list').innerHTML = f.slice(0, limit).map(({t,s}) => `<div class="card">
-    ${t.photoId ? `<img class="thumb" data-ph="${t.photoId}" alt="Certificate">` : '<div class="thumb nophoto">No photo</div>'}
     <div class="info">
       <div class="head">${t.driverPhotoId ? `<img class="avatar" data-dp="${t.driverPhotoId}" alt="Driver">` : '<div class="avatar ph">👤</div>'}<div class="no">${esc(t.no)}</div></div>
       <div class="row">Route: ${esc(t.route) || '—'}</div>
@@ -113,10 +112,11 @@ async function render(){
       <span class="tag ${s.c}">${s.t}</span>
       <div class="row">Owner: ${esc(t.on) || '—'} ${tel(t.op)}</div>
       <div class="row">Driver: ${esc(t.dn) || '—'} ${tel(t.dp)}</div>
+      ${t.photoId ? `<div class="docrow"><button type="button" class="g" data-pdf="${t.id}">📄 View calibration PDF</button></div>` : '<div class="row docmissing">Calibration PDF: Not uploaded</div>'}
       <div class="acts"><button data-r="${t.id}">Renew</button><button class="g" data-e="${t.id}">Edit</button><button class="d" data-x="${t.id}">Delete</button></div>
     </div></div>`).join('') +
     (f.length > limit ? `<button class="g wide" id="more">Show more (${f.length - limit} left)</button>` : '');
-  document.querySelectorAll('img[data-ph],img[data-dp]').forEach(async img => {
+  document.querySelectorAll('img[data-dp]').forEach(async img => {
     try { const p = await dbGet('photos', img.dataset.ph || img.dataset.dp);
       if (p) { const u = URL.createObjectURL(p.blob); urls.push(u); img.src = u; } } catch(e){}
   });
@@ -125,7 +125,8 @@ $('q').oninput = () => { limit = 50; render(); };
 $('list').onclick = async e => {
   const b = e.target.closest('button,img'); if (!b) return;
   if (b.id === 'more') { limit += 50; render(); return; }
-  if (b.dataset.ph || b.dataset.dp) { const p = await dbGet('photos', b.dataset.ph || b.dataset.dp);
+  if (b.dataset.pdf) { const t = trucks.find(x => x.id === b.dataset.pdf); if (t) await openCertificate(t); return; }
+  if (b.dataset.dp) { const p = await dbGet('photos', b.dataset.dp);
     if (p) { const u = URL.createObjectURL(p.blob); $('bigimg').onload = () => URL.revokeObjectURL(u); $('bigimg').src = u; $('bigd').showModal(); } return; }
   const id = b.dataset.r || b.dataset.e || b.dataset.x; const t = trucks.find(x => x.id === id); if (!t) return;
   if (b.dataset.e) openForm(t, 'Edit tanker');
@@ -163,7 +164,12 @@ function openForm(t, title, hint){
   newDriver = null; delDriver = false; showDriver(null);
   if (t && t.driverPhotoId) dbGet('photos', t.driverPhotoId).then(p => { if (p && !newDriver && !delDriver) showDriver(p.blob); });
   $('pv').hidden = true; $('file').value = ''; $('file2').value = '';
-  if (t && t.photoId) dbGet('photos', t.photoId).then(p => { if (p && !newBlob) showPv(p.blob); });
+  if (t && t.photoId) dbGet('photos', t.photoId).then(p => {
+    if (!p || newBlob) return;
+    if (p.blob.type === 'application/pdf') {
+      $('fmsg').textContent = 'Existing calibration PDF is attached. Take a new photo only if you want to replace it.';
+    } else showPv(p.blob);
+  });
   $('dlg').showModal();
 }
 function showPv(blob){ const u = URL.createObjectURL(blob); $('pv').onload = () => URL.revokeObjectURL(u); $('pv').src = u; $('pv').hidden = false; }
@@ -184,6 +190,71 @@ function shrink(file){
     im.src = u;
   });
 }
+
+// Convert the captured calibration-chart JPEG into a single-page PDF.
+// This uses the JPEG bytes directly, so no third-party library or internet is required.
+async function imageToPdf(imageBlob){
+  const bitmap = await createImageBitmap(imageBlob);
+  const iw = bitmap.width, ih = bitmap.height;
+  bitmap.close();
+  const jpg = new Uint8Array(await imageBlob.arrayBuffer());
+  const enc = new TextEncoder();
+  const pageW = 595.28, pageH = 841.89; // A4 points
+  const scale = Math.min((pageW - 36) / iw, (pageH - 36) / ih);
+  const w = iw * scale, h = ih * scale;
+  const x = (pageW - w) / 2, y = (pageH - h) / 2;
+  const content = `q\n${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm\n/Im0 Do\nQ\n`;
+  const objects = [
+    enc.encode('<< /Type /Catalog /Pages 2 0 R >>'),
+    enc.encode('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'),
+    enc.encode(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`),
+    null,
+    enc.encode(`<< /Length ${enc.encode(content).length} >>\nstream\n${content}endstream`)
+  ];
+  const imageHead = enc.encode(`<< /Type /XObject /Subtype /Image /Width ${iw} /Height ${ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`);
+  const imageTail = enc.encode('\nendstream');
+  const chunks = [enc.encode('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n')];
+  const offsets = [0]; let total = chunks[0].length;
+  for (let i=0; i<5; i++){
+    offsets.push(total);
+    const head = enc.encode(`${i+1} 0 obj\n`);
+    const body = i === 3 ? [imageHead, jpg, imageTail] : [objects[i]];
+    const tail = enc.encode('\nendobj\n');
+    chunks.push(head, ...body, tail);
+    total += head.length + body.reduce((n,b)=>n+b.length,0) + tail.length;
+  }
+  const xref = total;
+  let table = 'xref\n0 6\n0000000000 65535 f \n';
+  for (let i=1;i<=5;i++) table += String(offsets[i]).padStart(10,'0') + ' 00000 n \n';
+  table += `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  chunks.push(enc.encode(table));
+  return new Blob(chunks, {type:'application/pdf'});
+}
+function openPdfBlob(blob, name){
+  const url = URL.createObjectURL(blob);
+  const win = window.open(url, '_blank');
+  if (!win) {
+    const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+async function openCertificate(t){
+  try {
+    const p = t.photoId ? await dbGet('photos', t.photoId) : null;
+    if (!p) { setBk('Calibration document is not available on this phone. Restore from Google Drive if backed up.', true); return; }
+    // Older app versions stored JPEG images. Convert them on first open.
+    let pdf = p.blob;
+    if (pdf.type !== 'application/pdf') {
+      pdf = await imageToPdf(p.blob);
+      await dbPut('photos', {id:t.photoId, blob:pdf});
+      // Force the next Google Drive backup to replace an older JPEG certificate with PDF.
+      t.photoDrive = null;
+      await dbPut('trucks', t);
+    }
+    openPdfBlob(pdf, safe(t.no) + '_calibration.pdf');
+  } catch(e) { setBk('Could not open calibration PDF: ' + e.message, true); }
+}
+
 async function gotFile(f){
   if (!f) return;
   try { newBlob = await shrink(f); showPv(newBlob); $('fmsg').textContent = ''; }
@@ -292,7 +363,8 @@ $('save').onclick = async () => {
   try {
     if (newBlob) {
       const old = o.photoId; o.photoId = uid(); o.photoDrive = null;
-      await dbPut('photos', {id: o.photoId, blob: newBlob});
+      const pdfBlob = await imageToPdf(newBlob);
+      await dbPut('photos', {id: o.photoId, blob: pdfBlob});
       if (old) await dbDel('photos', old);
     }
     if (newDriver) {
@@ -419,7 +491,9 @@ async function backupNow(it){
     const todo = trucks.filter(t => t.photoId && !t.photoDrive); let n = 0;
     for (const t of todo){
       const p = await dbGet('photos', t.photoId); if (!p) continue;
-      t.photoDrive = await upload(safe(t.no) + '_' + t.photoId + '.jpg', 'image/jpeg', p.blob, folder);
+      let pdf = p.blob;
+      if (pdf.type !== 'application/pdf') { pdf = await imageToPdf(pdf); await dbPut('photos', {id:t.photoId, blob:pdf}); }
+      t.photoDrive = await upload(safe(t.no) + '_' + t.photoId + '.pdf', 'application/pdf', pdf, folder);
       await dbPut('trucks', t); setBk('Uploading photos ' + (++n) + ' / ' + todo.length + ' …');
     }
     const todo2 = trucks.filter(t => t.driverPhotoId && !t.driverPhotoDrive); let n2 = 0;

@@ -86,3 +86,7 @@ The app must be served over **https** to install and to use the camera.
 - Phones can clear website data if storage runs low or the app is uninstalled. The Drive backup is your protection.
 - Dates are Bikram Sambat. “Days left” uses an approximate calendar (may be off by 1–2 days).
 - Updating the app: after you change any file, edit `CACHE = 'tanker-tracker-v1'` in `sw.js` to `v2`, re-upload, and reopen the app twice.
+
+
+## Calibration chart PDF update
+New calibration-chart photos are converted locally into a one-page A4 PDF and stored against the relevant tanker. The tanker card displays a **View calibration PDF** action instead of an image thumbnail. Existing certificate images from earlier app versions are converted to PDF the first time they are opened. Google Drive backup uploads PDF certificates as `.pdf` files.
