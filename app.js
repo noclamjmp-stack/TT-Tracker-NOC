@@ -2,22 +2,38 @@
 const $ = id => document.getElementById(id);
 const CFG = window.CONFIG || {};
 
-/* ---------- Bikram Sambat helpers (approximate conversion) ---------- */
+/* ---------- Bikram Sambat helpers ----------
+   Month lengths for 2080-2083 are the official published ones (checked against Hamro Patro).
+   2084 and later are provisional: they can be off by one day.            */
 const MN = ['Baisakh','Jestha','Ashadh','Shrawan','Bhadra','Ashwin','Kartik','Mangsir','Poush','Magh','Falgun','Chaitra'];
-const ML = [31,31,32,31,31,30,30,30,29,30,30,30];
-const ANCH = Date.UTC(2026,3,14), YL = 365.2425, DAY = 864e5;   // 1 Baisakh 2083 = 14 Apr 2026
-const yStart = y => Math.round((y - 2083) * YL);
-function bs2ms(y,m,d){ let n = yStart(y); for (let i=0;i<m-1;i++) n += ML[i]; return ANCH + (n + d - 1) * DAY; }
+const BSL = {
+  2080:[31,32,31,32,31,30,30,30,29,29,30,30],
+  2081:[31,32,31,32,31,30,30,30,29,30,29,31],
+  2082:[31,31,32,31,31,31,30,29,30,29,30,30],
+  2083:[31,31,32,31,31,31,30,29,30,29,30,30],
+  2084:[31,31,32,31,31,31,30,29,30,29,30,31]   // provisional
+};
+const DAY = 864e5, BS_BASE = Date.UTC(2023,3,14);   // 1 Baisakh 2080 = 14 Apr 2023
+const lens = y => BSL[y] || (y > 2084 ? BSL[2084] : BSL[2080]);
+const ysum = y => lens(y).reduce((a,b) => a + b, 0);
+function ystart(y){
+  let s = BS_BASE;
+  if (y >= 2080) for (let k = 2080; k < y; k++) s += ysum(k) * DAY;
+  else for (let k = 2079; k >= y; k--) s -= ysum(k) * DAY;
+  return s;
+}
+const isProv = y => y >= 2084 || y < 2080;
+function bs2ms(y,m,d){ let n = 0; const L = lens(y); for (let i = 0; i < m-1; i++) n += L[i]; return ystart(y) + (n + d - 1) * DAY; }
 function ms2bs(ms){
-  const df = Math.round((ms - ANCH) / DAY); let y = 2083 + Math.floor(df / YL);
-  while (df < yStart(y)) y--; while (df >= yStart(y+1)) y++;
-  let r = df - yStart(y), m = 0; while (r >= ML[m]) { r -= ML[m]; m++; }
+  let y = 2083; while (ms < ystart(y)) y--; while (ms >= ystart(y+1)) y++;
+  let r = Math.round((ms - ystart(y)) / DAY), m = 0; const L = lens(y);
+  while (r >= L[m]) { r -= L[m]; m++; }
   return {y, m: m+1, d: r+1};
 }
 const fmt = o => o ? o.d + ' ' + MN[o.m-1] + ' ' + o.y : '—';
 const now = new Date(), todayMs = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
 const tb = ms2bs(todayMs);
-$('today').textContent = 'Today: ' + fmt(tb) + ' BS';
+$('today').textContent = 'Today: ' + fmt(tb) + ' BS · v5';
 
 /* ---------- IndexedDB ---------- */
 let dbp;
@@ -90,7 +106,7 @@ async function render(){
   $('list').innerHTML = f.slice(0, limit).map(({t,s}) => `<div class="card">
     ${t.photoId ? `<img class="thumb" data-ph="${t.photoId}" alt="Certificate">` : '<div class="thumb nophoto">No photo</div>'}
     <div class="info">
-      <div class="no">${esc(t.no)}</div>
+      <div class="head">${t.driverPhotoId ? `<img class="avatar" data-dp="${t.driverPhotoId}" alt="Driver">` : '<div class="avatar ph">👤</div>'}<div class="no">${esc(t.no)}</div></div>
       <div class="row">Route: ${esc(t.route) || '—'}</div>
       <div class="row">Last calibration: ${fmt(t.last)}</div>
       <div class="row">Next calibration: <b>${fmt(t.next)}</b></div>
@@ -100,8 +116,8 @@ async function render(){
       <div class="acts"><button data-r="${t.id}">Renew</button><button class="g" data-e="${t.id}">Edit</button><button class="d" data-x="${t.id}">Delete</button></div>
     </div></div>`).join('') +
     (f.length > limit ? `<button class="g wide" id="more">Show more (${f.length - limit} left)</button>` : '');
-  document.querySelectorAll('img[data-ph]').forEach(async img => {
-    try { const p = await dbGet('photos', img.dataset.ph);
+  document.querySelectorAll('img[data-ph],img[data-dp]').forEach(async img => {
+    try { const p = await dbGet('photos', img.dataset.ph || img.dataset.dp);
       if (p) { const u = URL.createObjectURL(p.blob); urls.push(u); img.src = u; } } catch(e){}
   });
 }
@@ -109,15 +125,15 @@ $('q').oninput = () => { limit = 50; render(); };
 $('list').onclick = async e => {
   const b = e.target.closest('button,img'); if (!b) return;
   if (b.id === 'more') { limit += 50; render(); return; }
-  if (b.dataset.ph) { const p = await dbGet('photos', b.dataset.ph);
+  if (b.dataset.ph || b.dataset.dp) { const p = await dbGet('photos', b.dataset.ph || b.dataset.dp);
     if (p) { const u = URL.createObjectURL(p.blob); $('bigimg').onload = () => URL.revokeObjectURL(u); $('bigimg').src = u; $('bigd').showModal(); } return; }
   const id = b.dataset.r || b.dataset.e || b.dataset.x; const t = trucks.find(x => x.id === id); if (!t) return;
   if (b.dataset.e) openForm(t, 'Edit tanker');
-  else if (b.dataset.r) openForm({...t, last:{y:tb.y,m:tb.m,d:tb.d}, next:{y:tb.y+1,m:tb.m,d:Math.min(tb.d, ML[tb.m-1])}}, 'Renew calibration',
+  else if (b.dataset.r) openForm({...t, last:{y:tb.y,m:tb.m,d:tb.d}, next:{y:tb.y+1,m:tb.m,d:Math.min(tb.d, lens(tb.y+1)[tb.m-1])}}, 'Renew calibration',
       'Take a photo of the NEW certificate and check the dates. The old photo is kept until you take a new one.');
   else if (b.dataset.x) {
     if (await ask('Delete tanker?', 'Delete ' + t.no + '? This cannot be undone. (A copy already in Google Drive stays there.)', 'Yes, delete', true)) {
-      await dbDel('trucks', t.id); if (t.photoId) await dbDel('photos', t.photoId);
+      await dbDel('trucks', t.id); if (t.photoId) await dbDel('photos', t.photoId); if (t.driverPhotoId) await dbDel('photos', t.driverPhotoId);
       trucks = trucks.filter(x => x.id !== t.id); render();
     }
   }
@@ -144,6 +160,8 @@ function openForm(t, title, hint){
   $('dn').value = t ? t.dn || '' : ''; $('dp').value = t ? t.dp || '' : '';
   mkDate($('d1'), t && t.last); mkDate($('d2'), t && t.next);
   $('fmsg').textContent = hint || ''; $('fmsg').style.color = 'var(--mut)';
+  newDriver = null; delDriver = false; showDriver(null);
+  if (t && t.driverPhotoId) dbGet('photos', t.driverPhotoId).then(p => { if (p && !newDriver && !delDriver) showDriver(p.blob); });
   $('pv').hidden = true; $('file').value = ''; $('file2').value = '';
   if (t && t.photoId) dbGet('photos', t.photoId).then(p => { if (p && !newBlob) showPv(p.blob); });
   $('dlg').showModal();
@@ -209,6 +227,59 @@ $('snap').onclick = () => {
 };
 $('camX').onclick = stopCam;
 
+
+/* ---------- driver face photo ---------- */
+let newDriver = null, delDriver = false, dstream = null, dfacing = 'environment';
+function showDriver(blob){
+  if (!blob) { $('dpv').hidden = true; $('dph').hidden = false; return; }
+  const u = URL.createObjectURL(blob); $('dpv').onload = () => URL.revokeObjectURL(u);
+  $('dpv').src = u; $('dpv').hidden = false; $('dph').hidden = true;
+}
+function faceCrop(file){          // centre square crop, 480 px
+  return new Promise((res, rej) => {
+    const im = new Image(), u = URL.createObjectURL(file);
+    im.onload = () => {
+      const side = Math.min(im.width, im.height), S = Math.min(480, side);
+      const c = document.createElement('canvas'); c.width = c.height = S;
+      c.getContext('2d').drawImage(im, (im.width - side) / 2, (im.height - side) / 2, side, side, 0, 0, S, S);
+      URL.revokeObjectURL(u); c.toBlob(b => b ? res(b) : rej(new Error('Could not read photo')), 'image/jpeg', .82);
+    };
+    im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('Could not read photo')); };
+    im.src = u;
+  });
+}
+async function gotDriver(f){
+  if (!f) return;
+  try { newDriver = await faceCrop(f); delDriver = false; showDriver(newDriver); $('fmsg').textContent = ''; }
+  catch(e){ $('fmsg').style.color = 'var(--bad)'; $('fmsg').textContent = e.message; }
+}
+function stopD(){ if (dstream) { dstream.getTracks().forEach(t => t.stop()); dstream = null; } }
+async function startD(){
+  stopD();
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw 0;
+    dstream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:dfacing}}, audio:false});
+    $('dvid').srcObject = dstream; $('dmsg').textContent = '';
+  } catch(e){
+    $('dmsg').style.color = 'var(--bad)'; $('dmsg').textContent = 'Camera did not open inside the app. Use “Gallery” or try again.';
+    try { $('dfile2').click(); } catch(_){}
+  }
+}
+$('dcam').onclick = () => { $('camd').showModal(); startD(); };
+$('dflip').onclick = () => { dfacing = dfacing === 'user' ? 'environment' : 'user'; startD(); };
+$('dclose').onclick = () => $('camd').close();
+$('camd').addEventListener('close', stopD);
+$('dsnap').onclick = () => {
+  const v = $('dvid'); if (!v.videoWidth) return;
+  const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0);
+  c.toBlob(b => { $('camd').close(); gotDriver(new File([b], 'driver.jpg', {type:'image/jpeg'})); }, 'image/jpeg', .92);
+};
+$('dgal').onclick = () => $('dfile').click();
+$('dfile').onchange = e => gotDriver(e.target.files[0]);
+$('dfile2').onchange = e => { if ($('camd').open) $('camd').close(); gotDriver(e.target.files[0]); };
+$('dclr').onclick = () => { newDriver = null; delDriver = true; showDriver(null); };
+
 $('save').onclick = async () => {
   const no = $('no').value.trim();
   if (!no) { $('fmsg').style.color = 'var(--bad)'; $('fmsg').textContent = 'Enter the truck number.'; $('no').focus(); return; }
@@ -216,12 +287,20 @@ $('save').onclick = async () => {
     route: $('route').value.trim(), on: $('on').value.trim(), op: $('op').value.trim(),
     dn: $('dn').value.trim(), dp: $('dp').value.trim(),
     photoId: editing ? editing.photoId || null : null, photoDrive: editing ? editing.photoDrive || null : null,
+    driverPhotoId: editing ? editing.driverPhotoId || null : null, driverPhotoDrive: editing ? editing.driverPhotoDrive || null : null,
     updated: Date.now()};
   try {
     if (newBlob) {
       const old = o.photoId; o.photoId = uid(); o.photoDrive = null;
       await dbPut('photos', {id: o.photoId, blob: newBlob});
       if (old) await dbDel('photos', old);
+    }
+    if (newDriver) {
+      const old = o.driverPhotoId; o.driverPhotoId = uid(); o.driverPhotoDrive = null;
+      await dbPut('photos', {id: o.driverPhotoId, blob: newDriver});
+      if (old) await dbDel('photos', old);
+    } else if (delDriver && o.driverPhotoId) {
+      await dbDel('photos', o.driverPhotoId); o.driverPhotoId = null; o.driverPhotoDrive = null;
     }
     await dbPut('trucks', o);
   } catch(e){ $('fmsg').style.color = 'var(--bad)'; $('fmsg').textContent = 'Could not save on this phone (storage full?).'; return; }
@@ -343,6 +422,12 @@ async function backupNow(it){
       t.photoDrive = await upload(safe(t.no) + '_' + t.photoId + '.jpg', 'image/jpeg', p.blob, folder);
       await dbPut('trucks', t); setBk('Uploading photos ' + (++n) + ' / ' + todo.length + ' …');
     }
+    const todo2 = trucks.filter(t => t.driverPhotoId && !t.driverPhotoDrive); let n2 = 0;
+    for (const t of todo2){
+      const p = await dbGet('photos', t.driverPhotoId); if (!p) continue;
+      t.driverPhotoDrive = await upload('driver_' + safe(t.no) + '_' + t.driverPhotoId + '.jpg', 'image/jpeg', p.blob, folder);
+      await dbPut('trucks', t); setBk('Uploading driver photos ' + (++n2) + ' / ' + todo2.length + ' …');
+    }
     setBk('Saving data file…');
     const blob = new Blob([JSON.stringify({app:'tanker-tracker', version:1, exportedAt:new Date().toISOString(), trucks})], {type:'application/json'});
     let fid = await getMeta('dataFileId');
@@ -371,6 +456,10 @@ $('rest').onclick = async () => {
       if (t.photoId && t.photoDrive && !(await dbGet('photos', t.photoId))){
         try { const blob = await (await gfetch(`https://www.googleapis.com/drive/v3/files/${t.photoDrive}?alt=media`, {interactive: true})).blob();
           await dbPut('photos', {id: t.photoId, blob}); } catch(e){ miss++; t.photoDrive = null; }
+      }
+      if (t.driverPhotoId && t.driverPhotoDrive && !(await dbGet('photos', t.driverPhotoId))){
+        try { const blob = await (await gfetch(`https://www.googleapis.com/drive/v3/files/${t.driverPhotoDrive}?alt=media`, {interactive: true})).blob();
+          await dbPut('photos', {id: t.driverPhotoId, blob}); } catch(e){ miss++; t.driverPhotoDrive = null; }
       }
       await dbPut('trucks', t);
       const i = trucks.findIndex(x => x.id === t.id); if (i >= 0) trucks[i] = t; else trucks.push(t);

@@ -28,7 +28,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .thumb{width:78px;height:98px;border-radius:8px;object-fit:cover;background:var(--line);flex:none;cursor:pointer}
 .nophoto{display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:11px;text-align:center;cursor:default}
 .info{flex:1;min-width:0}
-.no{font-weight:700;font-size:17px}
+.no{font-weight:800;font-size:22px;line-height:1.2;word-break:break-word}
 .row{font-size:14px;color:var(--mut);margin-top:3px;word-break:break-word}
 .row a{color:var(--pri)}
 .tag{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600;margin-top:6px;border:1.5px solid currentColor}
@@ -49,3 +49,14 @@ label{display:block;font-size:13px;color:var(--mut);margin:11px 0 4px}
 .fa{display:flex;gap:8px;margin-top:16px}.fa button{flex:1}
 .msg{font-size:13px;margin-top:8px;color:var(--bad);min-height:1em}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+.head{display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.avatar{width:50px;height:50px;border-radius:50%;object-fit:cover;background:var(--line);flex:none;border:2px solid var(--line)}
+.avatar.ph{display:flex;align-items:center;justify-content:center;font-size:24px;color:var(--mut)}
+img.avatar{cursor:pointer}
+.avatar.big{width:84px;height:84px;font-size:38px}
+.drv{display:flex;align-items:center;gap:14px}
+.drvb{display:flex;flex-direction:column;gap:6px;flex:1}
+.drvb button{padding:8px 12px}
+#dvid{width:100%;max-height:60vh;object-fit:contain;border-radius:10px;background:#000;margin-top:6px}
+[hidden]{display:none!important}

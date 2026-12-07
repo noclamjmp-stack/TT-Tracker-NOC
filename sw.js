@@ -1,12 +1,15 @@
 // Service worker: caches the app files so the app opens offline.
-// Change CACHE when you edit any app file, so phones pick up the new version.
-const CACHE = 'tanker-tracker-v2';
+// Change CACHE whenever you upload new app files, so phones pick up the new version.
+const CACHE = 'tanker-tracker-v5';
 const FILES = ['./', './index.html', './style.css', './app.js', './config.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // cache:'reload' skips the browser's own HTTP cache, so we never store an old copy again
+  e.waitUntil(caches.open(CACHE)
+    .then(c => Promise.all(FILES.map(f => c.add(new Request(f, {cache: 'reload'})))))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
@@ -18,7 +21,7 @@ self.addEventListener('fetch', e => {
   if (r.method !== 'GET' || u.origin !== location.origin) return;   // Google APIs etc. go straight to network
   e.respondWith(
     caches.match(r, {ignoreSearch: true}).then(hit => {
-      const net = fetch(r).then(res => {
+      const net = fetch(u.href, {cache: 'no-cache'}).then(res => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(r, copy)); }
         return res;
       }).catch(() => hit);

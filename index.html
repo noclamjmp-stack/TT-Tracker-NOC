@@ -41,7 +41,7 @@
     <button class="g" id="inst" hidden>＋ Install app</button>
   </div>
   <input id="impf" type="file" accept=".csv,text/csv" hidden>
-  <p class="note">Dates are Bikram Sambat (BS). Days left are worked out approximately (may be off by 1–2 days). Data is stored on this phone; use <b>Backup now</b> to copy it to your Google Drive.</p>
+  <p class="note">Dates are Bikram Sambat (BS). Month lengths up to 2083 follow the official calendar; from 2084 they are provisional, so “days left” can be off by 1 day. Data is stored on this phone; use <b>Backup now</b> to copy it to your Google Drive.</p>
 </main>
 
 <dialog id="dlg"><div class="form">
@@ -68,8 +68,27 @@
   <label for="op">Owner phone</label><input id="op" type="tel" inputmode="tel">
   <label for="dn">Current driver name</label><input id="dn">
   <label for="dp">Driver phone</label><input id="dp" type="tel" inputmode="tel">
+  <label>Driver photo (face)</label>
+  <div class="drv">
+    <img id="dpv" class="avatar big" alt="Driver photo" hidden>
+    <div id="dph" class="avatar big ph">👤</div>
+    <div class="drvb">
+      <button type="button" id="dcam">📷 Take photo</button>
+      <button type="button" class="g" id="dgal">🖼 Gallery</button>
+      <button type="button" class="d" id="dclr">Remove</button>
+    </div>
+  </div>
+  <input id="dfile" type="file" accept="image/*" hidden>
+  <input id="dfile2" type="file" accept="image/*" capture="user" hidden>
   <div class="msg" id="fmsg"></div>
   <div class="fa"><button class="g" id="cancel">Cancel</button><button id="save">Save</button></div>
+</div></dialog>
+
+<dialog id="camd"><div class="form">
+  <h2>Driver photo</h2>
+  <video id="dvid" playsinline autoplay muted></video>
+  <div class="msg" id="dmsg"></div>
+  <div class="fa"><button type="button" class="g" id="dclose">Close</button><button type="button" class="g" id="dflip">🔄 Flip</button><button type="button" id="dsnap">📸 Take</button></div>
 </div></dialog>
 
 <dialog id="cf"><div class="form">
