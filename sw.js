@@ -1,6 +1,6 @@
 // Service worker: caches the app files so the app opens offline.
 // Change CACHE whenever you upload new app files, so phones pick up the new version.
-const CACHE = 'tanker-tracker-v5';
+const CACHE = 'tanker-tracker-v6';
 const FILES = ['./', './index.html', './style.css', './app.js', './config.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
