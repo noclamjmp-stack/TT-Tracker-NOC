@@ -15,6 +15,7 @@
 <body>
 <header class="bar">
   <div class="brand">
+    <img class="brand-logo" src="noc-logo.png" alt="Nepal Oil Corporation logo" loading="eager">
     <div class="brand-text">
       <div class="org-name">नेपाल आयल निगम लिमिटेड</div>
       <div class="org-name-en">Nepal Oil Corporation Limited</div>
@@ -22,9 +23,21 @@
       <div class="system-name">Tanker Calibration Management System</div>
       <div class="sub" id="today"></div>
     </div>
-    <img class="brand-logo" src="noc-logo.svg" alt="Nepal Oil Corporation official logo" loading="eager">
   </div>
-  <button id="add">+ Add</button>
+  <div class="header-actions">
+    <button type="button" class="round-search" id="searchBtn" aria-label="Search" title="Search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.7"></circle><path d="m16 16 5 5"></path></svg>
+    </button>
+    <div class="menu-wrap">
+      <button type="button" class="round-menu" id="menuBtn" aria-label="Open menu" aria-expanded="false" title="Menu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+      </button>
+      <div class="header-menu" id="headerMenu" hidden>
+        <button type="button" id="add">＋ Add tanker</button>
+        <button type="button" class="g" id="menuTools">Backup / Import / Export</button>
+      </div>
+    </div>
+  </div>
 </header>
 
 <main class="wrap">

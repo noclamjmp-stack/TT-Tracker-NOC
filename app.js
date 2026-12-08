@@ -122,6 +122,21 @@ async function render(){
   });
 }
 $('q').oninput = () => { limit = 50; render(); };
+// Header actions: the round search button focuses the existing search field.
+$('searchBtn').onclick = () => { $('q').scrollIntoView({behavior:'smooth', block:'center'}); $('q').focus({preventScroll:true}); };
+$('menuBtn').onclick = () => {
+  const open = $('headerMenu').hidden;
+  $('headerMenu').hidden = !open;
+  $('menuBtn').setAttribute('aria-expanded', String(open));
+};
+document.addEventListener('click', e => {
+  if (!e.target.closest('.menu-wrap')) {
+    $('headerMenu').hidden = true;
+    $('menuBtn').setAttribute('aria-expanded', 'false');
+  }
+});
+$('menuTools').onclick = () => { $('headerMenu').hidden = true; document.querySelector('.tools').scrollIntoView({behavior:'smooth', block:'center'}); };
+
 
 /* ---------- SMS reminders ---------- */
 let smsTruck = null, smsQueue = [];
@@ -218,7 +233,7 @@ function openForm(t, title, hint){
   $('dlg').showModal();
 }
 function showPv(blob){ const u = URL.createObjectURL(blob); $('pv').onload = () => URL.revokeObjectURL(u); $('pv').src = u; $('pv').hidden = false; }
-$('add').onclick = () => { openForm(null); $('cam').click(); };
+$('add').onclick = () => { $('headerMenu').hidden = true; $('menuBtn').setAttribute('aria-expanded', 'false'); openForm(null); $('cam').click(); };
 $('cancel').onclick = () => $('dlg').close();
 $('dlg').addEventListener('close', stopCam);
 
