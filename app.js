@@ -31,9 +31,12 @@ function ms2bs(ms){
   return {y, m: m+1, d: r+1};
 }
 const fmt = o => o ? o.d + ' ' + MN[o.m-1] + ' ' + o.y : '—';
+const NP_MONTHS = ['बैशाख','जेठ','असार','साउन','भदौ','असोज','कात्तिक','मंसिर','पुष','माघ','फागुन','चैत'];
+const nepDigits = v => String(v).replace(/[0-9]/g, d => '०१२३४५६७८९'[Number(d)]);
+const fmtNP = o => o ? `${nepDigits(o.y)}/${nepDigits(String(o.m).padStart(2,'0'))}/${nepDigits(String(o.d).padStart(2,'0'))} (${NP_MONTHS[o.m-1]})` : '—';
 const now = new Date(), todayMs = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
 const tb = ms2bs(todayMs);
-$('today').textContent = 'Today: ' + fmt(tb) + ' BS · v6';
+$('today').textContent = 'आज: ' + fmtNP(tb);
 
 /* ---------- IndexedDB ---------- */
 let dbp;
@@ -107,8 +110,8 @@ async function render(){
     <div class="info">
       <div class="head">${t.driverPhotoId ? `<img class="avatar" data-dp="${t.driverPhotoId}" alt="Driver">` : '<div class="avatar ph">👤</div>'}<div class="no">${esc(t.no)}</div></div>
       <div class="row">Route: ${esc(t.route) || '—'}</div>
-      <div class="row">Last calibration: ${fmt(t.last)}</div>
-      <div class="row">Next calibration: <b>${fmt(t.next)}</b></div>
+      <div class="row date-row">जाँच गरेको मिति: <b class="date-value">${fmtNP(t.last)}</b></div>
+      <div class="row date-row">आगामी जाँच मिति: <b class="date-value">${fmtNP(t.next)}</b></div>
       <span class="tag ${s.c}">${s.t}</span>
       <div class="row">Owner: ${esc(t.on) || '—'} ${tel(t.op)}</div>
       <div class="row">Driver: ${esc(t.dn) || '—'} ${tel(t.dp)}</div>
@@ -141,12 +144,12 @@ $('menuTools').onclick = () => { $('headerMenu').hidden = true; document.querySe
 /* ---------- SMS reminders ---------- */
 let smsTruck = null, smsQueue = [];
 function reminderText(t){
-  return `आदरणीय ट्याङ्क ट्रक चालक/धनीज्यू,\n\nतपाईंले सञ्चालन गर्दै आउनुभएको ट्याङ्क ट्रक नं. ${t.no} को क्यालिब्रेसनको म्याद मिति ${fmt(t.next)} मा समाप्त हुँदैछ।\n\nत्यसैले आफ्नो ट्याङ्क ट्रक समयमै नवीकरण गर्नुहुन अनुरोध छ। तत्पश्चात् ट्याङ्क ट्रकसँग सम्बन्धित आवश्यक कागजातसहितको फाइल तयार गरी सुरक्षा संयन्त्रहरूको समयमै चेकजाँच गराई आवश्यक क्यालिब्रेसन सम्पन्न गर्नुहुन अनुरोध गरिन्छ।\n\nधन्यवाद।\nनेपाल आयल निगम लिमिटेड`;
+  return `आदरणीय ट्याङ्क ट्रक चालक/धनीज्यू,\n\nतपाईंले सञ्चालन गर्दै आउनुभएको ट्याङ्क ट्रक नं. ${t.no} को क्यालिब्रेसनको म्याद मिति ${fmtNP(t.next)} मा समाप्त हुँदैछ।\n\nत्यसैले आफ्नो ट्याङ्क ट्रक समयमै नवीकरण गर्नुहुन अनुरोध छ। तत्पश्चात् ट्याङ्क ट्रकसँग सम्बन्धित आवश्यक कागजातसहितको फाइल तयार गरी सुरक्षा संयन्त्रहरूको समयमै चेकजाँच गराई आवश्यक क्यालिब्रेसन सम्पन्न गर्नुहुन अनुरोध गरिन्छ।\n\nधन्यवाद।\nनेपाल आयल निगम लिमिटेड`;
 }
 function cleanPhone(v){ return String(v || '').trim().replace(/[^+0-9]/g, ''); }
 function openSmsReminder(t){
   smsTruck = t;
-  $('smsTruck').textContent = `ट्याङ्क ट्रक नं. ${t.no} · म्याद समाप्त हुने मिति: ${fmt(t.next)}`;
+  $('smsTruck').textContent = `ट्याङ्क ट्रक नं. ${t.no} · म्याद समाप्त हुने मिति: ${fmtNP(t.next)}`;
   $('smsPreview').value = reminderText(t);
   const driver = cleanPhone(t.dp), owner = cleanPhone(t.op);
   $('smsDriver').disabled = !driver; $('smsOwner').disabled = !owner;

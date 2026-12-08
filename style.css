@@ -100,3 +100,8 @@ img.avatar{cursor:pointer}
 #smsd textarea{min-height:190px}
 
 #q{scroll-margin-top:100px}
+
+/* Nepali date clarity */
+#today{color:#123f78;font-size:12px;font-weight:700;letter-spacing:.1px}
+.date-row{color:#34495e;font-weight:600}
+.date-value{display:inline-block;color:#073f91;font-weight:800;background:#eaf2ff;border:1px solid #c8dcfa;border-radius:6px;padding:1px 6px;margin-left:2px}
