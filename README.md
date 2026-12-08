@@ -1,4 +1,4 @@
-# Tanker Tracker (PWA)
+# TT Calibration Tracker (PWA)
 
 An installable phone app for tracking tanker truck calibration certificates.
 It keeps all data on the phone (IndexedDB) and can back it up to **your own Google Drive**.
@@ -21,15 +21,15 @@ Google account or on a real phone by its author. Test with 2–3 trucks first (s
 The Google Cloud Console screens change from time to time; names below may differ slightly.
 
 1. Open <https://console.cloud.google.com> and sign in with the Gmail account whose Drive you want to use.
-2. Top bar → project picker → **New project** → name it `Tanker Tracker` → **Create**. Make sure it is selected.
+2. Top bar → project picker → **New project** → name it `TT Calibration Tracker` → **Create**. Make sure it is selected.
 3. Menu → **APIs & Services → Library** → search **Google Drive API** → **Enable**.
 4. Menu → **APIs & Services → OAuth consent screen** (or *Google Auth Platform*):
    - User type: **External** → Create.
-   - App name: `Tanker Tracker`; User support email and Developer email: your Gmail. Save.
+   - App name: `TT Calibration Tracker`; User support email and Developer email: your Gmail. Save.
    - Scopes: add `.../auth/drive.file` (this only lets the app see files **it created**, not your other Drive files).
    - Audience / Test users: **Add users** → add your own Gmail (and anyone else who will use the app). Leave the app in **Testing** mode; you do not need to publish it.
 5. Menu → **APIs & Services → Credentials → Create credentials → OAuth client ID**:
-   - Application type: **Web application**; Name: `Tanker Tracker web`.
+   - Application type: **Web application**; Name: `TT Calibration Tracker web`.
    - **Authorized JavaScript origins:** add the address where you will host the app, for example
      `https://my-tankers.netlify.app` or `https://yourname.github.io` (no trailing slash, no path).
      You can come back and add it after Part 2.

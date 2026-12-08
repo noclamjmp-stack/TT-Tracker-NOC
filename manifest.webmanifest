@@ -1,7 +1,7 @@
 {
-  "name": "Tanker Calibration Tracker",
-  "short_name": "Tanker Tracker",
-  "description": "Track tanker truck calibration certificates and next calibration dates.",
+  "name": "नेपाल आयल निगम लिमिटेड - TT Calibration Tracker",
+  "short_name": "TT Calibration",
+  "description": "नेपाल आयल निगम लिमिटेडको ट्याङ्कर क्यालिब्रेसन अभिलेख तथा म्याद ट्र्याक गर्ने एप।",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
