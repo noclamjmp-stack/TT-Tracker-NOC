@@ -102,6 +102,19 @@
   <div class="fa"><button class="g" id="cfn">Cancel</button><button id="cfy">OK</button></div>
 </div></dialog>
 
+<dialog id="smsd"><div class="form">
+  <h2>Calibration Renewal Reminder</h2>
+  <p id="smsTruck" class="row"></p>
+  <label for="smsPreview">SMS message (automatically filled)</label>
+  <textarea id="smsPreview" rows="9" readonly style="width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--tx);resize:vertical"></textarea>
+  <div class="msg" id="smsHint"></div>
+  <div class="sms-actions">
+    <button type="button" id="smsDriver">Send to Driver</button>
+    <button type="button" id="smsOwner">Send to Owner</button>
+    <button type="button" id="smsBoth">Send to Both</button>
+  </div>
+  <button type="button" class="g wide" id="smsClose">Close</button>
+</div></dialog>
 <dialog id="bigd"><img id="bigimg" alt="Certificate"><div class="form"><button class="g wide" id="bigx">Close</button></div></dialog>
 
 <script src="config.js"></script>

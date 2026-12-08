@@ -113,7 +113,7 @@ async function render(){
       <div class="row">Owner: ${esc(t.on) || '—'} ${tel(t.op)}</div>
       <div class="row">Driver: ${esc(t.dn) || '—'} ${tel(t.dp)}</div>
       ${t.photoId ? `<div class="docrow"><button type="button" class="g" data-pdf="${t.id}">📄 View calibration PDF</button> <button type="button" class="g" data-share-pdf="${t.id}">📤 Share PDF</button></div>` : '<div class="row docmissing">Calibration PDF: Not uploaded</div>'}
-      <div class="acts"><button data-r="${t.id}">Renew</button><button class="g" data-e="${t.id}">Edit</button><button class="d" data-x="${t.id}">Delete</button></div>
+      <div class="acts"><button data-r="${t.id}">Renew</button>${s.n >= 0 && s.n <= 7 ? `<button class="g" data-sms="${t.id}">📩 SMS Reminder</button>` : ''}<button class="g" data-e="${t.id}">Edit</button><button class="d" data-x="${t.id}">Delete</button></div>
     </div></div>`).join('') +
     (f.length > limit ? `<button class="g wide" id="more">Show more (${f.length - limit} left)</button>` : '');
   document.querySelectorAll('img[data-dp]').forEach(async img => {
@@ -122,11 +122,55 @@ async function render(){
   });
 }
 $('q').oninput = () => { limit = 50; render(); };
+
+/* ---------- SMS reminders ---------- */
+let smsTruck = null, smsQueue = [];
+function reminderText(t){
+  return `आदरणीय ट्याङ्क ट्रक चालक/धनीज्यू,\n\nतपाईंले सञ्चालन गर्दै आउनुभएको ट्याङ्क ट्रक नं. ${t.no} को क्यालिब्रेसनको म्याद मिति ${fmt(t.next)} मा समाप्त हुँदैछ।\n\nत्यसैले आफ्नो ट्याङ्क ट्रक समयमै नवीकरण गर्नुहुन अनुरोध छ। तत्पश्चात् ट्याङ्क ट्रकसँग सम्बन्धित आवश्यक कागजातसहितको फाइल तयार गरी सुरक्षा संयन्त्रहरूको समयमै चेकजाँच गराई आवश्यक क्यालिब्रेसन सम्पन्न गर्नुहुन अनुरोध गरिन्छ।\n\nधन्यवाद।\nनेपाल आयल निगम लिमिटेड`;
+}
+function cleanPhone(v){ return String(v || '').trim().replace(/[^+0-9]/g, ''); }
+function openSmsReminder(t){
+  smsTruck = t;
+  $('smsTruck').textContent = `ट्याङ्क ट्रक नं. ${t.no} · म्याद समाप्त हुने मिति: ${fmt(t.next)}`;
+  $('smsPreview').value = reminderText(t);
+  const driver = cleanPhone(t.dp), owner = cleanPhone(t.op);
+  $('smsDriver').disabled = !driver; $('smsOwner').disabled = !owner;
+  $('smsBoth').disabled = !(driver && owner);
+  $('smsHint').textContent = (!driver ? 'Driver नम्बर उपलब्ध छैन। ' : '') + (!owner ? 'Owner नम्बर उपलब्ध छैन।' : '');
+  if (!$('smsd').open) $('smsd').showModal();
+}
+function smsDayKey(){ return `${tb.y}-${tb.m}-${tb.d}`; }
+function markSmsHandled(t){ if (t) localStorage.setItem('sms7_' + t.id, smsDayKey()); }
+function launchSms(which){
+  if (!smsTruck) return;
+  const t = smsTruck;
+  const nums = which === 'driver' ? [cleanPhone(t.dp)] : which === 'owner' ? [cleanPhone(t.op)] : [cleanPhone(t.dp), cleanPhone(t.op)];
+  const valid = nums.filter(Boolean);
+  if (!valid.length) { $('smsHint').textContent = 'सम्बन्धित मोबाइल नम्बर उपलब्ध छैन।'; return; }
+  // Android commonly accepts comma-separated recipients; iOS uses the same SMS URL form.
+  const recipients = valid.join(',');
+  const body = encodeURIComponent(reminderText(t));
+  const sep = /iPad|iPhone|iPod/.test(navigator.userAgent) ? '&' : '?';
+  const url = `sms:${recipients}${sep}body=${body}`;
+  markSmsHandled(t);
+  $('smsd').close();
+  window.location.href = url;
+  // When the user returns from the SMS app, continue with the next due tanker if any.
+  setTimeout(() => { if (document.visibilityState === 'visible') showNextSms(); }, 1500);
+}
+$('smsDriver').onclick = () => launchSms('driver');
+$('smsOwner').onclick = () => launchSms('owner');
+$('smsBoth').onclick = () => launchSms('both');
+$('smsClose').onclick = () => { markSmsHandled(smsTruck); $('smsd').close(); showNextSms(); };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(showNextSms, 250); });
+function showNextSms(){ if (smsQueue.length && !$('smsd').open) openSmsReminder(smsQueue.shift()); }
+
 $('list').onclick = async e => {
   const b = e.target.closest('button,img'); if (!b) return;
   if (b.id === 'more') { limit += 50; render(); return; }
   if (b.dataset.pdf) { const t = trucks.find(x => x.id === b.dataset.pdf); if (t) await openCertificate(t); return; }
   if (b.dataset.sharePdf) { const t = trucks.find(x => x.id === b.dataset.sharePdf); if (t) await shareCertificate(t); return; }
+  if (b.dataset.sms) { const t = trucks.find(x => x.id === b.dataset.sms); if (t) openSmsReminder(t); return; }
   if (b.dataset.dp) { const p = await dbGet('photos', b.dataset.dp);
     if (p) { const u = URL.createObjectURL(p.blob); $('bigimg').onload = () => URL.revokeObjectURL(u); $('bigimg').src = u; $('bigd').showModal(); } return; }
   const id = b.dataset.r || b.dataset.e || b.dataset.x; const t = trucks.find(x => x.id === id); if (!t) return;
@@ -579,6 +623,11 @@ addEventListener('appinstalled', () => { $('inst').hidden = true; });
   try { trucks = await dbAll('trucks'); }
   catch(e){ setBk('⚠ This browser blocked local storage, so data cannot be saved. Try Chrome or Safari (not private mode).', true); }
   render(); showBk();
+  // Show a reminder popup on the day a truck reaches exactly 7 days before expiry.
+  // The daily marker prevents the same popup reappearing on every app refresh.
+  const dayKey = `${tb.y}-${tb.m}-${tb.d}`;
+  smsQueue = trucks.filter(t => status(t).n === 7 && localStorage.getItem('sms7_' + t.id) !== dayKey);
+  if (smsQueue.length) setTimeout(showNextSms, 450);
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   // Daily automatic backup: tries quietly once when the app opens; if Google needs a tap, it shows a reminder.

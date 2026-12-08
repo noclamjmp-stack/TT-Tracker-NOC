@@ -86,3 +86,7 @@ img.avatar{cursor:pointer}
 .docrow button{font-size:14px;padding:7px 12px;margin:0 5px 5px 0}
 .docmissing{margin-top:8px;font-size:13px}
 .card{display:block}
+
+.sms-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.sms-actions button:last-child{grid-column:1/-1}
+#smsd textarea{min-height:190px}

@@ -90,3 +90,10 @@ The app must be served over **https** to install and to use the camera.
 
 ## Calibration chart PDF update
 New calibration-chart photos are converted locally into a one-page A4 PDF and stored against the relevant tanker. The tanker card displays a **View calibration PDF** action instead of an image thumbnail. Existing certificate images from earlier app versions are converted to PDF the first time they are opened. Google Drive backup uploads PDF certificates as `.pdf` files.
+
+
+## SMS calibration reminders
+- On the exact day a tanker reaches 7 days before its next calibration date, the app shows a reminder popup when opened.
+- The truck number and next calibration date are inserted automatically from that tanker's saved record.
+- Send to Driver, Send to Owner, or Send to Both opens the phone's default SMS app with the saved phone number(s) and message prefilled. The user must press Send in the SMS app.
+- This uses the phone's SMS composer; no SMS gateway or API key is required. Multi-recipient handling for Send to Both depends on the phone's default messaging app.
