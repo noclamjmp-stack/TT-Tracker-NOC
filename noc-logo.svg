@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-labelledby="title">
+<title>Nepal Oil Corporation emblem</title>
+<rect width="240" height="240" rx="120" fill="#fff"/>
+<circle cx="120" cy="103" r="82" fill="#fff" stroke="#172c78" stroke-width="10"/>
+<!-- stylised red flame/oil emblem -->
+<path d="M122 25 C111 49 91 63 88 83 C84 105 101 116 112 128 C119 137 114 151 102 159 C129 157 151 139 153 116 C155 95 141 81 143 62 C134 71 129 80 128 91 C116 75 115 53 122 25Z" fill="#e3262e"/>
+<path d="M114 66 C105 82 104 94 113 105 C119 113 130 119 129 132 C140 120 140 104 132 91 C126 82 120 76 114 66Z" fill="#e3262e"/>
+<text x="120" y="207" text-anchor="middle" font-family="Noto Sans Devanagari, sans-serif" font-size="19" font-weight="700" fill="#172c78">नेपाल आयल निगम</text>
+</svg>
