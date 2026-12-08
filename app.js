@@ -68,7 +68,7 @@ const setMeta = (k,v) => dbPut('meta', {k, v});
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 
 /* ---------- state ---------- */
-let trucks = [], limit = 15, editing = null, newBlob = null, newSrc = null, urls = [];
+let trucks = [], limit = 7, editing = null, newBlob = null, newSrc = null, urls = [];
 
 /* ---------- helpers ---------- */
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -101,7 +101,14 @@ async function render(){
   $('s2').textContent = all.filter(x => x.s.n >= 0 && x.s.n <= 30).length;
   $('s3').textContent = all.filter(x => x.s.n < 0).length;
   const f = all.filter(x => !q || [x.t.no, x.t.route, x.t.dn, x.t.on].join(' ').toLowerCase().includes(q))
-               .sort((a,b) => a.s.n - b.s.n);
+               .sort((a,b) => {
+                 // Expired tankers first: 1 day expired, then 2 days, 3 days, etc.
+                 if (a.s.n < 0 && b.s.n < 0) return a.s.n - b.s.n;
+                 if (a.s.n < 0) return -1;
+                 if (b.s.n < 0) return 1;
+                 // Upcoming expiry: fewer days remaining first, most days remaining last.
+                 return a.s.n - b.s.n;
+               });
   if (!f.length){
     $('list').innerHTML = '<div class="empty">' + (trucks.length ? 'No match found' : 'No tankers yet.<br>Tap “+ Add” to add the first one.') + '</div>';
     return;
@@ -124,7 +131,7 @@ async function render(){
       if (p) { const u = URL.createObjectURL(p.blob); urls.push(u); img.src = u; } } catch(e){}
   });
 }
-$('q').oninput = () => { limit = 15; render(); };
+$('q').oninput = () => { limit = 7; render(); };
 
 
 /* ---------- SMS reminders ---------- */
@@ -171,7 +178,7 @@ function showNextSms(){ if (smsQueue.length && !$('smsd').open) openSmsReminder(
 
 $('list').onclick = async e => {
   const b = e.target.closest('button,img'); if (!b) return;
-  if (b.id === 'more') { limit += 15; render(); return; }
+  if (b.id === 'more') { limit += 7; render(); return; }
   if (b.dataset.pdf) { const t = trucks.find(x => x.id === b.dataset.pdf); if (t) await openCertificate(t); return; }
   if (b.dataset.sharePdf) { const t = trucks.find(x => x.id === b.dataset.sharePdf); if (t) await shareCertificate(t); return; }
   if (b.dataset.sms) { const t = trucks.find(x => x.id === b.dataset.sms); if (t) openSmsReminder(t); return; }
