@@ -2,8 +2,10 @@
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI","Noto Sans Devanagari",Roboto,sans-serif;padding-bottom:env(safe-area-inset-bottom,0)}
+/* Keep the complete dashboard area visible while only the tanker list scrolls */
+.sticky-dashboard{position:sticky;top:0;z-index:20;background:#fff;padding-top:1px;padding-bottom:5px;box-shadow:0 3px 8px rgba(0,35,85,.08)}
 /* NOC header styled to match the supplied reference image */
-.bar{position:sticky;top:0;z-index:5;width:calc(100% - 16px);margin:8px auto 10px;background:#fff;color:#123f78;display:flex;justify-content:space-between;align-items:center;gap:14px;padding:9px 14px;border:2px solid #d5e5fa;border-radius:28px;box-shadow:0 2px 7px rgba(0,35,85,.10)}
+.bar{position:relative;top:auto;z-index:auto;width:calc(100% - 16px);margin:8px auto 10px;background:#fff;color:#123f78;display:flex;justify-content:space-between;align-items:center;gap:14px;padding:9px 14px;border:2px solid #d5e5fa;border-radius:28px;box-shadow:0 2px 7px rgba(0,35,85,.10)}
 .bar .brand{display:flex;align-items:center;gap:14px;min-width:0;flex:1}
 .brand-text{min-width:0;flex:1}
 .brand-logo{width:112px;height:100px;object-fit:contain;object-position:center;flex:none;background:#fff}
@@ -106,3 +108,15 @@ img.avatar{cursor:pointer}
 #today{color:#123f78;font-size:12px;font-weight:700;letter-spacing:.1px}
 .date-row{color:#34495e;font-weight:600}
 .date-value{display:inline-block;color:#073f91;font-weight:800;background:#eaf2ff;border:1px solid #c8dcfa;border-radius:6px;padding:1px 6px;margin-left:2px}
+
+
+/* Sticky dashboard: header, summary cards and date stay visible during list scrolling */
+.sticky-dashboard .bar{margin-bottom:8px}
+.sticky-dashboard .system-banner{margin-bottom:8px}
+.sticky-dashboard .stats{margin-bottom:0}
+.sticky-dashboard .tracker-footer{margin-top:8px;margin-bottom:4px}
+@media(max-width:650px){
+  .sticky-dashboard{padding-top:env(safe-area-inset-top,0px);}
+  .sticky-dashboard .bar{margin-top:5px;margin-bottom:7px}
+  .sticky-dashboard .tracker-footer{margin-top:7px;margin-bottom:3px}
+}
