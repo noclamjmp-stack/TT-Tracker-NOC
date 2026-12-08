@@ -68,7 +68,7 @@ const setMeta = (k,v) => dbPut('meta', {k, v});
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 
 /* ---------- state ---------- */
-let trucks = [], limit = 50, editing = null, newBlob = null, newSrc = null, urls = [];
+let trucks = [], limit = 15, editing = null, newBlob = null, newSrc = null, urls = [];
 
 /* ---------- helpers ---------- */
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -113,32 +113,18 @@ async function render(){
       <div class="row date-row">जाँच गरेको मिति: <b class="date-value">${fmtNP(t.last)}</b></div>
       <div class="row date-row">आगामी जाँच मिति: <b class="date-value">${fmtNP(t.next)}</b></div>
       <span class="tag ${s.c}">${s.t}</span>
-      <div class="row">Owner: ${esc(t.on) || '—'} ${tel(t.op)}</div>
-      <div class="row">Driver: ${esc(t.dn) || '—'} ${tel(t.dp)}</div>
+      <div class="row contact owner-contact"><strong>Owner: ${esc(t.on) || '—'}</strong> ${tel(t.op)}</div>
+      <div class="row contact driver-contact"><strong>Driver: ${esc(t.dn) || '—'}</strong> ${tel(t.dp)}</div>
       ${t.photoId ? `<div class="docrow"><button type="button" class="g" data-pdf="${t.id}">📄 View calibration PDF</button> <button type="button" class="g" data-share-pdf="${t.id}">📤 Share PDF</button></div>` : '<div class="row docmissing">Calibration PDF: Not uploaded</div>'}
       <div class="acts"><button data-r="${t.id}">Renew</button>${s.n >= 0 && s.n <= 7 ? `<button class="g" data-sms="${t.id}">📩 SMS Reminder</button>` : ''}<button class="g" data-e="${t.id}">Edit</button><button class="d" data-x="${t.id}">Delete</button></div>
     </div></div>`).join('') +
-    (f.length > limit ? `<button class="g wide" id="more">Show more (${f.length - limit} left)</button>` : '');
+    (f.length > limit ? `<button class="g wide" id="more">See more (${f.length - limit} remaining)</button>` : '');
   document.querySelectorAll('img[data-dp]').forEach(async img => {
     try { const p = await dbGet('photos', img.dataset.ph || img.dataset.dp);
       if (p) { const u = URL.createObjectURL(p.blob); urls.push(u); img.src = u; } } catch(e){}
   });
 }
-$('q').oninput = () => { limit = 50; render(); };
-// Header actions: the round search button focuses the existing search field.
-$('searchBtn').onclick = () => { $('q').scrollIntoView({behavior:'smooth', block:'center'}); $('q').focus({preventScroll:true}); };
-$('menuBtn').onclick = () => {
-  const open = $('headerMenu').hidden;
-  $('headerMenu').hidden = !open;
-  $('menuBtn').setAttribute('aria-expanded', String(open));
-};
-document.addEventListener('click', e => {
-  if (!e.target.closest('.menu-wrap')) {
-    $('headerMenu').hidden = true;
-    $('menuBtn').setAttribute('aria-expanded', 'false');
-  }
-});
-$('menuTools').onclick = () => { $('headerMenu').hidden = true; document.querySelector('.tools').scrollIntoView({behavior:'smooth', block:'center'}); };
+$('q').oninput = () => { limit = 15; render(); };
 
 
 /* ---------- SMS reminders ---------- */
@@ -185,7 +171,7 @@ function showNextSms(){ if (smsQueue.length && !$('smsd').open) openSmsReminder(
 
 $('list').onclick = async e => {
   const b = e.target.closest('button,img'); if (!b) return;
-  if (b.id === 'more') { limit += 50; render(); return; }
+  if (b.id === 'more') { limit += 15; render(); return; }
   if (b.dataset.pdf) { const t = trucks.find(x => x.id === b.dataset.pdf); if (t) await openCertificate(t); return; }
   if (b.dataset.sharePdf) { const t = trucks.find(x => x.id === b.dataset.sharePdf); if (t) await shareCertificate(t); return; }
   if (b.dataset.sms) { const t = trucks.find(x => x.id === b.dataset.sms); if (t) openSmsReminder(t); return; }
@@ -236,7 +222,7 @@ function openForm(t, title, hint){
   $('dlg').showModal();
 }
 function showPv(blob){ const u = URL.createObjectURL(blob); $('pv').onload = () => URL.revokeObjectURL(u); $('pv').src = u; $('pv').hidden = false; }
-$('add').onclick = () => { $('headerMenu').hidden = true; $('menuBtn').setAttribute('aria-expanded', 'false'); openForm(null); $('cam').click(); };
+$('add').onclick = () => { openForm(null); $('cam').click(); };
 $('cancel').onclick = () => $('dlg').close();
 $('dlg').addEventListener('close', stopCam);
 

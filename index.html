@@ -24,20 +24,6 @@
       <div class="sub" id="today"></div>
     </div>
   </div>
-  <div class="header-actions">
-    <button type="button" class="round-search" id="searchBtn" aria-label="Search" title="Search">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.7"></circle><path d="m16 16 5 5"></path></svg>
-    </button>
-    <div class="menu-wrap">
-      <button type="button" class="round-menu" id="menuBtn" aria-label="Open menu" aria-expanded="false" title="Menu">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
-      </button>
-      <div class="header-menu" id="headerMenu" hidden>
-        <button type="button" id="add">＋ Add tanker</button>
-        <button type="button" class="g" id="menuTools">Backup / Import / Export</button>
-      </div>
-    </div>
-  </div>
 </header>
 
 <main class="wrap">
@@ -53,6 +39,7 @@
   <div id="list"></div>
 
   <div class="tools">
+    <button id="add">＋ Add tanker</button>
     <button class="g" id="bkNow">☁ Backup now</button>
     <button class="g" id="rest">⟲ Restore</button>
     <button class="g" id="exp">⬇ Export CSV</button>
