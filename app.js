@@ -68,7 +68,7 @@ const setMeta = (k,v) => dbPut('meta', {k, v});
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 
 /* ---------- state ---------- */
-let trucks = [], limit = 50, editing = null, newBlob = null, urls = [];
+let trucks = [], limit = 50, editing = null, newBlob = null, newSrc = null, urls = [];
 
 /* ---------- helpers ---------- */
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -217,7 +217,7 @@ function mkDate(box, v){
 const rd = box => { const s = box.querySelectorAll('select'); return {y:+s[0].value, m:+s[1].value, d:+s[2].value}; };
 
 function openForm(t, title, hint){
-  editing = t || null; newBlob = null; stopCam();
+  editing = t || null; newBlob = null; newSrc = null; stopCam();
   $('ft').textContent = title || 'Add tanker';
   $('no').value = t ? t.no : ''; $('route').value = t ? t.route || '' : '';
   $('on').value = t ? t.on || '' : ''; $('op').value = t ? t.op || '' : '';
@@ -256,6 +256,18 @@ function shrink(file){
 
 // Convert the captured calibration-chart JPEG into a single-page PDF.
 // This uses the JPEG bytes directly, so no third-party library or internet is required.
+async function hdJpeg(file){
+  let im;
+  try { im = await createImageBitmap(file, {imageOrientation:'from-image'}); }
+  catch(e){ im = await createImageBitmap(file); }
+  const k = Math.min(1, 2200 / Math.max(im.width, im.height));
+  const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+  if (im.close) im.close();
+  const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .85));
+  if (!b) throw new Error('Could not process the photo');
+  return b;
+}
 async function imageToPdf(imageBlob){
   const bitmap = await createImageBitmap(imageBlob);
   const iw = bitmap.width, ih = bitmap.height;
@@ -342,7 +354,7 @@ async function shareCertificate(t){
 
 async function gotFile(f){
   if (!f) return;
-  try { newBlob = await shrink(f); showPv(newBlob); $('fmsg').textContent = ''; }
+  try { newBlob = await shrink(f); newSrc = f; showPv(newBlob); $('fmsg').textContent = ''; }
   catch(e){ $('fmsg').style.color = 'var(--bad)'; $('fmsg').textContent = e.message; }
 }
 $('file').onchange = e => gotFile(e.target.files[0]);
@@ -354,7 +366,7 @@ function stopCam(){ if (stream) { stream.getTracks().forEach(t => t.stop()); str
 $('cam').onclick = async () => {
   try {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw 0;
-    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}, audio:false});
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:4096}, height:{ideal:3072}}, audio:false});
     $('vid').srcObject = stream; $('camBox').hidden = false; $('cam').hidden = true;
     setupZoom(stream.getVideoTracks()[0]);
   } catch(e){
@@ -367,6 +379,7 @@ function setupZoom(track){
   $('zoomRow').hidden = true;
   try {
     const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if (caps.focusMode && caps.focusMode.includes('continuous')) track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(() => {});
     if (!caps.zoom) return;
     const z = $('zoom'); z.min = caps.zoom.min; z.max = caps.zoom.max; z.step = caps.zoom.step || 0.1; z.value = caps.zoom.min;
     track.applyConstraints({advanced:[{zoom: caps.zoom.min}]}).catch(() => {});
@@ -375,11 +388,22 @@ function setupZoom(track){
   } catch(e){}
 }
 $('nat').onclick = () => $('file2').click();
-$('snap').onclick = () => {
-  const v = $('vid'); if (!v.videoWidth) return;
-  const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
-  c.getContext('2d').drawImage(v, 0, 0);
-  c.toBlob(b => { stopCam(); gotFile(new File([b], 'cert.jpg', {type:'image/jpeg'})); }, 'image/jpeg', .92);
+$('snap').onclick = async () => {
+  const track = stream && stream.getVideoTracks()[0]; let blob = null;
+  if (track && window.ImageCapture) {              // full-resolution still photo, where the phone allows it
+    try {
+      const ic = new ImageCapture(track), pc = await ic.getPhotoCapabilities(), o = {};
+      if (pc.imageWidth && pc.imageHeight) { o.imageWidth = pc.imageWidth.max; o.imageHeight = pc.imageHeight.max; }
+      blob = await ic.takePhoto(o);
+    } catch(e){ blob = null; }
+  }
+  if (!blob) {
+    const v = $('vid'); if (!v.videoWidth) return;
+    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext('2d').drawImage(v, 0, 0);
+    blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .95));
+  }
+  stopCam(); gotFile(new File([blob], 'cert.jpg', {type: blob.type || 'image/jpeg'}));
 };
 $('camX').onclick = stopCam;
 
@@ -448,7 +472,7 @@ $('save').onclick = async () => {
   try {
     if (newBlob) {
       const old = o.photoId; o.photoId = uid(); o.photoDrive = null;
-      const pdfBlob = await imageToPdf(newBlob);
+      const pdfBlob = await imageToPdf(await hdJpeg(newSrc || newBlob));   // PDF from the full-quality photo
       await dbPut('photos', {id: o.photoId, blob: pdfBlob});
       if (old) await dbDel('photos', old);
     }

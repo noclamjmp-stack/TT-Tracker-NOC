@@ -1,6 +1,6 @@
 // Service worker: caches the app files so the app opens offline.
 // Change CACHE whenever you upload new app files, so phones pick up the new version.
-const CACHE = 'tt-calibration-tracker-v17';
+const CACHE = 'tt-calibration-tracker-v18';
 const FILES = ['./', './index.html', './style.css', './app.js', './config.js',
   './manifest.webmanifest', './noc-logo.svg', './noc-logo.png', './icons/icon-192.png', './icons/icon-512.png',
   './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
