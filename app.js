@@ -112,7 +112,7 @@ async function render(){
       <span class="tag ${s.c}">${s.t}</span>
       <div class="row">Owner: ${esc(t.on) || '—'} ${tel(t.op)}</div>
       <div class="row">Driver: ${esc(t.dn) || '—'} ${tel(t.dp)}</div>
-      ${t.photoId ? `<div class="docrow"><button type="button" class="g" data-pdf="${t.id}">📄 View calibration PDF</button></div>` : '<div class="row docmissing">Calibration PDF: Not uploaded</div>'}
+      ${t.photoId ? `<div class="docrow"><button type="button" class="g" data-pdf="${t.id}">📄 View calibration PDF</button> <button type="button" class="g" data-share-pdf="${t.id}">📤 Share PDF</button></div>` : '<div class="row docmissing">Calibration PDF: Not uploaded</div>'}
       <div class="acts"><button data-r="${t.id}">Renew</button><button class="g" data-e="${t.id}">Edit</button><button class="d" data-x="${t.id}">Delete</button></div>
     </div></div>`).join('') +
     (f.length > limit ? `<button class="g wide" id="more">Show more (${f.length - limit} left)</button>` : '');
@@ -126,6 +126,7 @@ $('list').onclick = async e => {
   const b = e.target.closest('button,img'); if (!b) return;
   if (b.id === 'more') { limit += 50; render(); return; }
   if (b.dataset.pdf) { const t = trucks.find(x => x.id === b.dataset.pdf); if (t) await openCertificate(t); return; }
+  if (b.dataset.sharePdf) { const t = trucks.find(x => x.id === b.dataset.sharePdf); if (t) await shareCertificate(t); return; }
   if (b.dataset.dp) { const p = await dbGet('photos', b.dataset.dp);
     if (p) { const u = URL.createObjectURL(p.blob); $('bigimg').onload = () => URL.revokeObjectURL(u); $('bigimg').src = u; $('bigd').showModal(); } return; }
   const id = b.dataset.r || b.dataset.e || b.dataset.x; const t = trucks.find(x => x.id === id); if (!t) return;
@@ -238,21 +239,43 @@ function openPdfBlob(blob, name){
   }
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
+async function getCertificatePdf(t){
+  const p = t.photoId ? await dbGet('photos', t.photoId) : null;
+  if (!p) throw new Error('Calibration document is not available on this phone. Restore from Google Drive if backed up.');
+  // Older app versions stored JPEG images. Convert them on first open.
+  let pdf = p.blob;
+  if (pdf.type !== 'application/pdf') {
+    pdf = await imageToPdf(p.blob);
+    await dbPut('photos', {id:t.photoId, blob:pdf});
+    // Force the next Google Drive backup to replace an older JPEG certificate with PDF.
+    t.photoDrive = null;
+    await dbPut('trucks', t);
+  }
+  return pdf;
+}
 async function openCertificate(t){
   try {
-    const p = t.photoId ? await dbGet('photos', t.photoId) : null;
-    if (!p) { setBk('Calibration document is not available on this phone. Restore from Google Drive if backed up.', true); return; }
-    // Older app versions stored JPEG images. Convert them on first open.
-    let pdf = p.blob;
-    if (pdf.type !== 'application/pdf') {
-      pdf = await imageToPdf(p.blob);
-      await dbPut('photos', {id:t.photoId, blob:pdf});
-      // Force the next Google Drive backup to replace an older JPEG certificate with PDF.
-      t.photoDrive = null;
-      await dbPut('trucks', t);
-    }
+    const pdf = await getCertificatePdf(t);
     openPdfBlob(pdf, safe(t.no) + '_calibration.pdf');
   } catch(e) { setBk('Could not open calibration PDF: ' + e.message, true); }
+}
+async function shareCertificate(t){
+  try {
+    const pdf = await getCertificatePdf(t);
+    const name = (safe(t.no).replace(/[^a-z0-9_-]/gi, '_') || 'Tanker') + '_Calibration.pdf';
+    const file = new File([pdf], name, {type:'application/pdf'});
+    if (navigator.share && navigator.canShare && navigator.canShare({files:[file]})) {
+      await navigator.share({files:[file], title:name, text:'Tank truck calibration certificate'});
+    } else {
+      const url = URL.createObjectURL(pdf);
+      const a = document.createElement('a');
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setBk('PDF downloaded. Open WhatsApp, choose the chat, attach this PDF from Downloads, and send it.');
+    }
+  } catch(e) {
+    if (e.name !== 'AbortError') setBk('Could not share PDF: ' + e.message, true);
+  }
 }
 
 async function gotFile(f){

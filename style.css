@@ -76,6 +76,6 @@ img.avatar{cursor:pointer}
 
 /* Calibration certificate is shown as a PDF action below each tanker, not as a photo thumbnail. */
 .docrow{margin-top:8px}
-.docrow button{font-size:14px;padding:7px 12px}
+.docrow button{font-size:14px;padding:7px 12px;margin:0 5px 5px 0}
 .docmissing{margin-top:8px;font-size:13px}
 .card{display:block}
