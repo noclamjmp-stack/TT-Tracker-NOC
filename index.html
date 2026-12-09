@@ -23,7 +23,6 @@
       <div class="org-name-en">Nepal Oil Corporation Limited</div>
     </div>
   </div>
-  <button type="button" class="header-add" id="add" aria-label="Add tanker"><span aria-hidden="true">＋</span> ADD</button>
 </header>
 
   <div class="system-banner">Tanker Calibration Management System</div>
@@ -44,12 +43,15 @@
 </div>
 
 <main class="wrap">
-  <div class="bk" id="bk"></div>
+  <div class="add-row">
+  <button type="button" class="header-add main-add" id="add" aria-label="Add tanker"><span aria-hidden="true">＋</span> ADD</button>
+  </div>
   <div class="viewbar" id="viewbar" hidden></div>
 
   <input id="q" type="search" placeholder="Search truck no., route, driver or owner" autocomplete="off">
   <div id="list"></div>
 
+  <div class="bk" id="bk"></div>
   <div class="tools">
     <button class="g" id="bkNow">☁ Backup now</button>
     <button class="g" id="rest">⟲ Restore</button>
