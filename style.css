@@ -120,3 +120,25 @@ img.avatar{cursor:pointer}
   .sticky-dashboard .bar{margin-top:5px;margin-bottom:7px}
   .sticky-dashboard .tracker-footer{margin-top:7px;margin-bottom:3px}
 }
+
+/* ---- four stat cards that open lists, Today's Checked bar, check rows ---- */
+.stats{grid-template-columns:repeat(4,1fr);gap:6px}
+.stats .stat{font:inherit;cursor:pointer;-webkit-appearance:none;appearance:none;padding:8px 3px;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-width:1px;border-style:solid}
+.stats .stat b{font-size:21px;line-height:1.1}
+.stats .stat span{font-size:10.5px;line-height:1.15;font-weight:700}
+.stats .stat:nth-child(4){background:#8f1d14;border-color:#8f1d14}
+.stats .stat:nth-child(4) b,.stats .stat:nth-child(4) span{color:#fff}
+.stats .stat.active,.chkbar.active{outline:3px solid #0a4f9e;outline-offset:1px}
+.chkbar{font:inherit;cursor:pointer;width:100%;margin-top:6px;display:flex;justify-content:center;align-items:center;gap:8px;padding:7px 12px;border-radius:12px;border:1px solid #1b8f4d;background:#e6f6ec;color:#0d5c30;font-weight:700;font-size:14px}
+.chkbar b{background:#1b8f4d;color:#fff;border-radius:99px;padding:0 10px;font-size:15px}
+.viewbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0;padding:8px 12px;border-radius:12px;background:#eef5ff;border:1px solid #c9defa;color:#123f78;font-weight:700;font-size:14px}
+.viewbar[hidden]{display:none}
+.viewbar button{padding:5px 12px;font-size:13px}
+.chkrow{display:flex;align-items:center;gap:10px;margin:10px 0 2px;padding:10px 12px;border:2px solid #c9d3df;border-radius:12px;background:#f7f9fb;font-weight:700;font-size:15px;cursor:pointer}
+.chkrow input{width:26px;height:26px;padding:0;margin:0;flex:none;accent-color:#1b8f4d}
+.chkrow.on{border-color:#1b8f4d;background:#e6f6ec;color:#0d5c30}
+/* ---- driver camera ---- */
+.vwrap{position:relative;overflow:hidden;border-radius:10px;margin-top:6px;background:#000}
+.vwrap #dvid{margin-top:0;display:block;width:100%}
+.fguide{position:absolute;border:3px dashed rgba(255,255,255,.95);border-radius:50%;pointer-events:none;box-shadow:0 0 0 2000px rgba(0,0,0,.35)}
+.fguide[hidden]{display:none}

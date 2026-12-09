@@ -28,10 +28,12 @@
 
   <div class="system-banner">Tanker Calibration Management System</div>
   <div class="stats">
-    <div class="stat"><b id="s1">0</b><span>Total</span></div>
-    <div class="stat"><b id="s2" class="warn">0</b><span>Due in 30 days</span></div>
-    <div class="stat"><b id="s3" class="bad">0</b><span>Expired</span></div>
+    <button type="button" class="stat" data-view="all"><b id="s1">0</b><span>Total</span></button>
+    <button type="button" class="stat" data-view="due"><b id="s2" class="warn">0</b><span>Due in 30 Days</span></button>
+    <button type="button" class="stat" data-view="exp"><b id="s3" class="bad">0</b><span>Expired</span></button>
+    <button type="button" class="stat" data-view="yday"><b id="s4">0</b><span>Expired Yesterday</span></button>
   </div>
+  <button type="button" class="chkbar" data-view="chk">✔ Today's Checked TT <b id="s5">0</b></button>
   <div class="tracker-footer">
     <span class="tracker-rule" aria-hidden="true"></span>
     <span class="tracker-pin" aria-hidden="true">●</span>
@@ -43,6 +45,7 @@
 
 <main class="wrap">
   <div class="bk" id="bk"></div>
+  <div class="viewbar" id="viewbar" hidden></div>
 
   <input id="q" type="search" placeholder="Search truck no., route, driver or owner" autocomplete="off">
   <div id="list"></div>
@@ -100,8 +103,10 @@
 
 <dialog id="camd"><div class="form">
   <h2>Driver photo</h2>
-  <video id="dvid" playsinline autoplay muted></video>
-  <div class="msg" id="dmsg"></div>
+  <div class="vwrap"><video id="dvid" playsinline autoplay muted></video><div id="fguide" class="fguide" hidden></div></div>
+  <div id="dzoomRow" hidden><label for="dzoom">Zoom (move left to zoom out)</label><input id="dzoom" type="range"></div>
+  <div class="msg" id="dmsg">Keep the face inside the circle.</div>
+  <button type="button" class="g wide" id="dnat">📱 Use phone camera app</button>
   <div class="fa"><button type="button" class="g" id="dclose">Close</button><button type="button" class="g" id="dflip">🔄 Flip</button><button type="button" id="dsnap">📸 Take</button></div>
 </div></dialog>
 

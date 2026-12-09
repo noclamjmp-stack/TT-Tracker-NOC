@@ -34,8 +34,9 @@ const fmt = o => o ? o.d + ' ' + MN[o.m-1] + ' ' + o.y : '—';
 const NP_MONTHS = ['बैशाख','जेठ','असार','साउन','भदौ','असोज','कात्तिक','मंसिर','पुष','माघ','फागुन','चैत'];
 const nepDigits = v => String(v).replace(/[0-9]/g, d => '०१२३४५६७८९'[Number(d)]);
 const fmtNP = o => o ? `${nepDigits(o.y)}/${nepDigits(String(o.m).padStart(2,'0'))}/${nepDigits(String(o.d).padStart(2,'0'))} (${NP_MONTHS[o.m-1]})` : '—';
-const now = new Date(), todayMs = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-const tb = ms2bs(todayMs);
+const dayMsNow = () => { const n = new Date(); return Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()); };
+let todayMs = dayMsNow(), tb = ms2bs(todayMs);
+const adKey = () => new Date(todayMs).toISOString().slice(0, 10);          // today's date, e.g. 2026-12-08
 $('today').textContent = 'आज: ' + fmtNP(tb);
 
 /* ---------- IndexedDB ---------- */
@@ -68,7 +69,7 @@ const setMeta = (k,v) => dbPut('meta', {k, v});
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 
 /* ---------- state ---------- */
-let trucks = [], limit = 7, editing = null, newBlob = null, newSrc = null, urls = [];
+let trucks = [], limit = 7, view = 'all', editing = null, newBlob = null, newSrc = null, urls = [];
 
 /* ---------- helpers ---------- */
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -93,15 +94,24 @@ function ask(h, t, ok, danger){
 }
 
 /* ---------- list ---------- */
+const isChecked = t => !!(t.checkLog && t.checkLog[adKey()]);
+const checkTime = t => { const v = t.checkLog && t.checkLog[adKey()]; return v ? ' · ' + new Date(v).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : ''; };
+const VIEW_NAME = {due:'Due in 30 Days', exp:'Expired', yday:'Expired Yesterday', chk:"Today's Checked TT"};
+const inView = x => view === 'all' || (view === 'due' && x.s.n >= 0 && x.s.n <= 30) || (view === 'exp' && x.s.n < 0) ||
+                    (view === 'yday' && x.s.n === -1) || (view === 'chk' && isChecked(x.t));
 async function render(){
   urls.forEach(u => URL.revokeObjectURL(u)); urls = [];
   const q = $('q').value.trim().toLowerCase();
   const all = trucks.map(t => ({t, s: status(t)}));
   $('s1').textContent = all.length;
   $('s2').textContent = all.filter(x => x.s.n >= 0 && x.s.n <= 30).length;
-  $('s3').textContent = all.filter(x => x.s.n < 0).length;
-  const f = all.filter(x => !q || [x.t.no, x.t.route, x.t.dn, x.t.on].join(' ').toLowerCase().includes(q))
+  $('s3').textContent = all.filter(x => x.s.n < 0).length;          // Expired count never changes with check marks
+  $('s4').textContent = all.filter(x => x.s.n === -1).length;
+  $('s5').textContent = all.filter(x => isChecked(x.t)).length;
+  document.querySelectorAll('[data-view]').forEach(el => el.classList.toggle('active', el.dataset.view === view));
+  const f = all.filter(x => inView(x) && (!q || [x.t.no, x.t.route, x.t.dn, x.t.on].join(' ').toLowerCase().includes(q)))
                .sort((a,b) => {
+                 if (view === 'chk') return (b.t.checkLog[adKey()] || 0) - (a.t.checkLog[adKey()] || 0);
                  // Expired tankers first: 1 day expired, then 2 days, 3 days, etc.
                  if (a.s.n < 0 && b.s.n < 0) return a.s.n - b.s.n;
                  if (a.s.n < 0) return -1;
@@ -109,8 +119,11 @@ async function render(){
                  // Upcoming expiry: fewer days remaining first, most days remaining last.
                  return a.s.n - b.s.n;
                });
+  const vb = $('viewbar');
+  vb.hidden = view === 'all';
+  if (view !== 'all') vb.innerHTML = `<span>${VIEW_NAME[view]}: ${f.length}</span><button type="button" class="g" id="viewAll">✕ Show all</button>`;
   if (!f.length){
-    $('list').innerHTML = '<div class="empty">' + (trucks.length ? 'No match found' : 'No tankers yet.<br>Tap “+ Add” to add the first one.') + '</div>';
+    $('list').innerHTML = '<div class="empty">' + (view !== 'all' ? 'No tankers in this list.' : trucks.length ? 'No match found' : 'No tankers yet.<br>Tap “+ Add” to add the first one.') + '</div>';
     return;
   }
   $('list').innerHTML = f.slice(0, limit).map(({t,s}) => `<div class="card">
@@ -120,6 +133,7 @@ async function render(){
       <div class="row date-row">जाँच गरेको मिति: <b class="date-value">${fmtNP(t.last)}</b></div>
       <div class="row date-row">आगामी जाँच मिति: <b class="date-value">${fmtNP(t.next)}</b></div>
       <span class="tag ${s.c}">${s.t}</span>
+      ${(s.n <= 30 || isChecked(t)) ? `<label class="chkrow${isChecked(t) ? ' on' : ''}"><input type="checkbox" data-chk="${t.id}" ${isChecked(t) ? 'checked' : ''}><span>${isChecked(t) ? '✔ Checked today' + checkTime(t) : 'Mark as checked today'}</span></label>` : ''}
       <div class="row contact owner-contact"><strong>Owner: ${esc(t.on) || '—'}</strong> ${tel(t.op)}</div>
       <div class="row contact driver-contact"><strong>Driver: ${esc(t.dn) || '—'}</strong> ${tel(t.dp)}</div>
       ${t.photoId ? `<div class="docrow"><button type="button" class="g" data-pdf="${t.id}">📄 View calibration PDF</button> <button type="button" class="g" data-share-pdf="${t.id}">📤 Share PDF</button></div>` : '<div class="row docmissing">Calibration PDF: Not uploaded</div>'}
@@ -178,7 +192,7 @@ function showNextSms(){ if (smsQueue.length && !$('smsd').open) openSmsReminder(
 
 $('list').onclick = async e => {
   const b = e.target.closest('button,img'); if (!b) return;
-  if (b.id === 'more') { limit += 7; render(); return; }
+  if (b.id === 'more') { limit += (view === 'all' ? 7 : 30); render(); return; }
   if (b.dataset.pdf) { const t = trucks.find(x => x.id === b.dataset.pdf); if (t) await openCertificate(t); return; }
   if (b.dataset.sharePdf) { const t = trucks.find(x => x.id === b.dataset.sharePdf); if (t) await shareCertificate(t); return; }
   if (b.dataset.sms) { const t = trucks.find(x => x.id === b.dataset.sms); if (t) openSmsReminder(t); return; }
@@ -196,6 +210,27 @@ $('list').onclick = async e => {
   }
 };
 $('bigx').onclick = () => $('bigd').close();
+
+/* ---------- daily check mark + list views ---------- */
+$('list').addEventListener('change', async e => {
+  const el = e.target.closest('input[data-chk]'); if (!el) return;
+  const t = trucks.find(x => x.id === el.dataset.chk); if (!t) return;
+  t.checkLog = {...(t.checkLog || {})};
+  if (el.checked) t.checkLog[adKey()] = Date.now(); else delete t.checkLog[adKey()];
+  const ks = Object.keys(t.checkLog).sort(); while (ks.length > 90) delete t.checkLog[ks.shift()];   // keep 90 days
+  t.updated = Date.now();
+  try { await dbPut('trucks', t); } catch(err){ setBk('⚠ Could not save the check mark on this phone.', true); }
+  render();
+});
+function setView(v){ view = (v === view && v !== 'all') ? 'all' : v; limit = view === 'all' ? 7 : 30; render(); window.scrollTo({top: 0}); }
+document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
+document.addEventListener('click', e => { if (e.target.id === 'viewAll') setView('all'); });
+function refreshDay(){                         // a new day starts: tomorrow's check marks start empty
+  const m = dayMsNow(); if (m === todayMs) return;
+  todayMs = m; tb = ms2bs(m); $('today').textContent = 'आज: ' + fmtNP(tb); render();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDay(); });
+setInterval(refreshDay, 60000);
 
 /* ---------- form ---------- */
 function mkDate(box, v){
@@ -427,12 +462,33 @@ async function gotDriver(f){
   catch(e){ $('fmsg').style.color = 'var(--bad)'; $('fmsg').textContent = e.message; }
 }
 function stopD(){ if (dstream) { dstream.getTracks().forEach(t => t.stop()); dstream = null; } }
+function layoutGuide(){                         // circle = the part of the picture that is saved
+  const v = $('dvid'), g = $('fguide'); if (!v.videoWidth) { g.hidden = true; return; }
+  const W = v.clientWidth, H = v.clientHeight, k = Math.min(W / v.videoWidth, H / v.videoHeight);
+  const side = Math.min(v.videoWidth, v.videoHeight) * k;
+  g.style.width = g.style.height = side + 'px'; g.style.left = (W - side) / 2 + 'px'; g.style.top = (H - side) / 2 + 'px'; g.hidden = false;
+}
+$('dvid').addEventListener('loadedmetadata', layoutGuide); addEventListener('resize', layoutGuide);
+function setupDZoom(track){                     // start fully zoomed out, slider to zoom in
+  $('dzoomRow').hidden = true;
+  try {
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if (caps.focusMode && caps.focusMode.includes('continuous')) track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(() => {});
+    if (!caps.zoom) return;
+    const z = $('dzoom'); z.min = caps.zoom.min; z.max = caps.zoom.max; z.step = caps.zoom.step || 0.1; z.value = caps.zoom.min;
+    track.applyConstraints({advanced:[{zoom: caps.zoom.min}]}).catch(() => {});
+    z.oninput = () => track.applyConstraints({advanced:[{zoom: +z.value}]}).catch(() => {});
+    $('dzoomRow').hidden = false;
+  } catch(e){}
+}
+$('dnat').onclick = () => { $('dfile2').setAttribute('capture', dfacing); $('dfile2').click(); };
 async function startD(){
   stopD();
   try {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw 0;
-    dstream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:dfacing}}, audio:false});
-    $('dvid').srcObject = dstream; $('dmsg').textContent = '';
+    dstream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:dfacing}, width:{ideal:1280}, height:{ideal:960}}, audio:false});
+    $('dvid').srcObject = dstream; $('dmsg').style.color = 'var(--mut)'; $('dmsg').textContent = 'Keep the face inside the circle.';
+    setupDZoom(dstream.getVideoTracks()[0]);
   } catch(e){
     $('dmsg').style.color = 'var(--bad)'; $('dmsg').textContent = 'Camera did not open inside the app. Use “Gallery” or try again.';
     try { $('dfile2').click(); } catch(_){}
