@@ -1,6 +1,6 @@
 // Service worker: caches the app files so the app opens offline.
 // Change CACHE whenever you upload new app files, so phones pick up the new version.
-const CACHE = 'tt-calibration-tracker-v25';
+const CACHE = 'tt-calibration-tracker-v29';
 const FILES = ['./', './index.html', './style.css', './app.js', './config.js',
   './manifest.webmanifest', './noc-logo.svg', './noc-logo.png', './icons/icon-192.png', './icons/icon-512.png',
   './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
@@ -19,13 +19,11 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET' || u.origin !== location.origin) return;   // Google APIs etc. go straight to network
+  // Network first: always load the newest files together (no old/new mix); fall back to the saved copy when offline.
   e.respondWith(
-    caches.match(r, {ignoreSearch: true}).then(hit => {
-      const net = fetch(u.href, {cache: 'no-cache'}).then(res => {
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(r, copy)); }
-        return res;
-      }).catch(() => hit);
-      return hit || net;
-    })
+    fetch(u.href, {cache: 'no-cache'}).then(res => {
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(r, copy)); }
+      return res;
+    }).catch(() => caches.match(r, {ignoreSearch: true}))
   );
 });

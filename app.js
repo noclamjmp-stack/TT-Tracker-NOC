@@ -363,16 +363,21 @@ async function getCertificatePdf(t){
 async function openCertificate(t){
   try {
     const pdf = await getCertificatePdf(t);
-    openPdfBlob(pdf, safe(t.no) + '_calibration.pdf');
+    openPdfBlob(pdf, pdfName(t));
   } catch(e) { setBk('Could not open calibration PDF: ' + e.message, true); }
+}
+// PDF file name = truck number exactly as typed (Nepali or English) + " CB Chart.pdf", e.g. "बा १ ख ४५६७ CB Chart.pdf"
+function pdfName(t){
+  const n = String(t.no || '').trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').slice(0, 60).trim();
+  return (n || 'Tanker') + ' CB Chart.pdf';
 }
 async function shareCertificate(t){
   try {
     const pdf = await getCertificatePdf(t);
-    const name = (safe(t.no).replace(/[^a-z0-9_-]/gi, '_') || 'Tanker') + '_Calibration.pdf';
+    const name = pdfName(t);
     const file = new File([pdf], name, {type:'application/pdf'});
     if (navigator.share && navigator.canShare && navigator.canShare({files:[file]})) {
-      await navigator.share({files:[file], title:name, text:'Tank truck calibration certificate'});
+      await navigator.share({files:[file]});
     } else {
       const url = URL.createObjectURL(pdf);
       const a = document.createElement('a');
