@@ -21,17 +21,12 @@
     <div class="brand-text">
       <div class="org-name">नेपाल आयल निगम लिमिटेड</div>
       <div class="org-name-en">Nepal Oil Corporation Limited</div>
+      <div class="hdr-tracker"><span class="hdr-pin" aria-hidden="true">●</span> TT Calibration Tracker</div>
+      <div class="hdr-date" id="today"></div>
     </div>
   </div>
 </header>
 
-  <div class="tracker-footer">
-    <span class="tracker-rule" aria-hidden="true"></span>
-    <span class="tracker-pin" aria-hidden="true">●</span>
-    <div class="tracker-title">TT Calibration Tracker</div>
-    <span class="tracker-rule" aria-hidden="true"></span>
-    <div class="tracker-date" id="today"></div>
-  </div>
   <div class="system-banner">Tanker Calibration Management System</div>
   <div class="stats">
     <button type="button" class="stat" data-view="all"><b id="s1">0</b><span>Total</span></button>
@@ -39,16 +34,17 @@
     <button type="button" class="stat" data-view="exp"><b id="s3" class="bad">0</b><span>Expired</span></button>
     <button type="button" class="stat" data-view="yday"><b id="s4">0</b><span>Expired Yesterday</span></button>
   </div>
-  <button type="button" class="chkbar" data-view="chk">✔ Today's Checked TT <b id="s5">0</b></button>
+  <div class="actrow">
+    <button type="button" class="chkbar" data-view="chk">✔ Today's Checked TT <b id="s5">0</b></button>
+    <button type="button" class="round-btn" id="sbtn" aria-label="Search" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
+    <button type="button" class="header-add main-add" id="add" aria-label="Add tanker"><span aria-hidden="true">＋</span> ADD</button>
+  </div>
+  <div class="srow" id="srow" hidden><input id="q" type="search" placeholder="Search truck no., route, driver or owner" autocomplete="off"></div>
 </div>
 
 <main class="wrap">
-  <div class="add-row">
-  <button type="button" class="header-add main-add" id="add" aria-label="Add tanker"><span aria-hidden="true">＋</span> ADD</button>
-  </div>
   <div class="viewbar" id="viewbar" hidden></div>
 
-  <input id="q" type="search" placeholder="Search truck no., route, driver or owner" autocomplete="off">
   <div id="list"></div>
 
   <div class="bk" id="bk"></div>

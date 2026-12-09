@@ -145,7 +145,12 @@ async function render(){
       if (p) { const u = URL.createObjectURL(p.blob); urls.push(u); img.src = u; } } catch(e){}
   });
 }
-$('q').oninput = () => { limit = 7; render(); };
+$('q').oninput = () => { limit = 7; render(); $('sbtn').classList.toggle('on', !!$('q').value.trim()); };
+$('sbtn').onclick = () => {
+  const r = $('srow'), open = r.hidden;
+  r.hidden = !open; $('sbtn').setAttribute('aria-expanded', String(open));
+  if (open) $('q').focus(); else { $('q').value = ''; $('q').oninput(); }
+};
 
 
 /* ---------- SMS reminders ---------- */
