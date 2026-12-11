@@ -96,9 +96,11 @@ function ask(h, t, ok, danger){
 /* ---------- list ---------- */
 const isChecked = t => !!(t.checkLog && t.checkLog[adKey()]);
 const checkTime = t => { const v = t.checkLog && t.checkLog[adKey()]; return v ? ' · ' + new Date(v).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : ''; };
-const VIEW_NAME = {due:'Due in 30 Days', exp:'Expired', yday:'Expired Yesterday', chk:"Today's Checked TT"};
+const VIEW_NAME = {due:'Due in 30 Days', exp:'Expired', yday:'Expired Yesterday', chk:"Today's Checked TT", hist:'Checked history (last 15 days)'};
+const histKeys = () => Array.from({length:15}, (_, i) => new Date(todayMs - i * 864e5).toISOString().slice(0, 10));   // today + 14 days back
 const inView = x => view === 'all' || (view === 'due' && x.s.n >= 0 && x.s.n <= 30) || (view === 'exp' && x.s.n < 0) ||
-                    (view === 'yday' && x.s.n === -1) || (view === 'chk' && isChecked(x.t));
+                    (view === 'yday' && x.s.n === -1) || (view === 'chk' && isChecked(x.t)) ||
+                    (view === 'hist' && histKeys().some(k => x.t.checkLog && x.t.checkLog[k]));
 async function render(){
   urls.forEach(u => URL.revokeObjectURL(u)); urls = [];
   const q = $('q').value.trim().toLowerCase();
@@ -122,6 +124,7 @@ async function render(){
   const vb = $('viewbar');
   vb.hidden = view === 'all';
   if (view !== 'all') vb.innerHTML = `<span>${VIEW_NAME[view]}: ${f.length}</span><button type="button" class="g" id="viewAll">✕ Show all</button>`;
+  if (view === 'hist' && f.length){ renderHistory(f); return; }
   if (!f.length){
     $('list').innerHTML = '<div class="empty">' + (view !== 'all' ? 'No tankers in this list.' : trucks.length ? 'No match found' : 'No tankers yet.<br>Tap “+ Add” to add the first one.') + '</div>';
     return;
@@ -216,6 +219,20 @@ $('list').onclick = async e => {
 };
 $('bigx').onclick = () => $('bigd').close();
 
+/* ---------- checked history: date-wise record of the last 15 days ---------- */
+function renderHistory(f){
+  const days = histKeys().map(k => {
+    const rows = f.filter(x => x.t.checkLog && x.t.checkLog[k]).sort((a, b) => b.t.checkLog[k] - a.t.checkLog[k]);
+    return {k, rows};
+  }).filter(d => d.rows.length);
+  $('list').innerHTML = days.map(d => {
+    const [y, m, dd] = d.k.split('-').map(Number), bs = ms2bs(Date.UTC(y, m - 1, dd));
+    return `<div class="hday"><div class="hhead"><span>${fmtNP(bs)}</span><small>${d.k}${d.k === adKey() ? ' · आज' : ''}</small><b>${d.rows.length}</b></div>` +
+      d.rows.map(({t, s}) => `<div class="hrow"><span class="hno">${esc(t.no)}</span><span class="hmid">${esc(t.route || '')}</span>` +
+        `<span class="hmeta">${new Date(t.checkLog[d.k]).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}<br>${s.n < 0 ? 'Expired' : s.n + ' days left'}</span></div>`).join('') + '</div>';
+  }).join('');
+}
+
 /* ---------- daily check mark + list views ---------- */
 $('list').addEventListener('change', async e => {
   const el = e.target.closest('input[data-chk]'); if (!el) return;
@@ -249,7 +266,9 @@ function mkDate(box, v){
 }
 const rd = box => { const s = box.querySelectorAll('select'); return {y:+s[0].value, m:+s[1].value, d:+s[2].value}; };
 
+let renewing = false;
 function openForm(t, title, hint){
+  renewing = title === 'Renew calibration';
   editing = t || null; newBlob = null; newSrc = null; stopCam();
   $('ft').textContent = title || 'Add tanker';
   $('no').value = t ? t.no : ''; $('route').value = t ? t.route || '' : '';
@@ -468,8 +487,55 @@ function faceCrop(file){          // centre square crop, 480 px
 }
 async function gotDriver(f){
   if (!f) return;
-  try { newDriver = await faceCrop(f); delDriver = false; showDriver(newDriver); $('fmsg').textContent = ''; }
+  try {
+    const crop = await faceCrop(f); delDriver = false;
+    newDriver = crop; showDriver(crop);                         // show the photo at once
+    $('fmsg').style.color = 'var(--mut)'; $('fmsg').textContent = 'Making the background white…';
+    try {
+      const w = await whiteBackground(crop);
+      if (newDriver === crop) { newDriver = w; showDriver(w); }
+      $('fmsg').textContent = '';
+    } catch(e){
+      $('fmsg').textContent = 'Background could not be made white (internet is needed the first time). Original photo kept.';
+    }
+  }
   catch(e){ $('fmsg').style.color = 'var(--bad)'; $('fmsg').textContent = e.message; }
+}
+/* Replace everything behind the person with plain white (MediaPipe selfie segmenter, runs on the phone; model downloads once). */
+let segP = null;
+function getSegmenter(){
+  if (!segP) segP = (async () => {
+    const V = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    const M = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';
+    const mod = await import(V + '/vision_bundle.mjs');
+    const fs = await mod.FilesetResolver.forVisionTasks(V + '/wasm');
+    const mk = d => mod.ImageSegmenter.createFromOptions(fs, {baseOptions:{modelAssetPath:M, delegate:d}, runningMode:'IMAGE', outputCategoryMask:true, outputConfidenceMasks:false});
+    try { return await mk('GPU'); } catch(e){ return await mk('CPU'); }
+  })().catch(e => { segP = null; throw e; });
+  return segP;
+}
+async function whiteBackground(blob){
+  const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 30000));
+  return Promise.race([timeout, (async () => {
+    const seg = await getSegmenter();
+    const bmp = await createImageBitmap(blob), W = bmp.width, H = bmp.height;
+    const src = document.createElement('canvas'); src.width = W; src.height = H; src.getContext('2d').drawImage(bmp, 0, 0);
+    const res = seg.segment(src), cm = res.categoryMask, mw = cm.width, mh = cm.height, m = cm.getAsUint8Array();
+    // the face is in the middle of the picture: whichever label is there is "person"
+    const cnt = {}; for (let y = Math.floor(mh * .4); y < mh * .6; y++) for (let x = Math.floor(mw * .4); x < mw * .6; x++) { const v = m[y * mw + x]; cnt[v] = (cnt[v] || 0) + 1; }
+    let person = 0, best = -1; for (const k in cnt) if (cnt[k] > best) { best = cnt[k]; person = +k; }
+    const mc = document.createElement('canvas'); mc.width = mw; mc.height = mh;
+    const mx = mc.getContext('2d'), id = mx.createImageData(mw, mh);
+    for (let i = 0; i < m.length; i++) { id.data[i * 4 + 3] = m[i] === person ? 255 : 0; }
+    mx.putImageData(id, 0, 0); cm.close && cm.close(); res.close && res.close();
+    const soft = document.createElement('canvas'); soft.width = W; soft.height = H;
+    const sx = soft.getContext('2d'); sx.filter = 'blur(2px)'; sx.drawImage(mc, 0, 0, W, H);
+    const pc = document.createElement('canvas'); pc.width = W; pc.height = H;
+    const px = pc.getContext('2d'); px.drawImage(src, 0, 0); px.globalCompositeOperation = 'destination-in'; px.drawImage(soft, 0, 0);
+    const out = document.createElement('canvas'); out.width = W; out.height = H;
+    const ox = out.getContext('2d'); ox.fillStyle = '#fff'; ox.fillRect(0, 0, W, H); ox.drawImage(pc, 0, 0);
+    return await new Promise((r, j) => out.toBlob(b => b ? r(b) : j(new Error('encode')), 'image/jpeg', .85));
+  })()]);
 }
 function stopD(){ if (dstream) { dstream.getTracks().forEach(t => t.stop()); dstream = null; } }
 function layoutGuide(){                         // circle = the part of the picture that is saved
@@ -496,12 +562,12 @@ async function startD(){
   stopD();
   try {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw 0;
-    dstream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:dfacing}, width:{ideal:1280}, height:{ideal:960}}, audio:false});
+    try { dstream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:dfacing}, width:{ideal:1280}, height:{ideal:960}}, audio:false}); }
+    catch(e1){ dstream = await navigator.mediaDevices.getUserMedia({video:true, audio:false}); }   // simpler request if the first one is refused
     $('dvid').srcObject = dstream; $('dmsg').style.color = 'var(--mut)'; $('dmsg').textContent = 'Keep the face inside the circle.';
     setupDZoom(dstream.getVideoTracks()[0]);
   } catch(e){
-    $('dmsg').style.color = 'var(--bad)'; $('dmsg').textContent = 'Camera did not open inside the app. Use “Gallery” or try again.';
-    try { $('dfile2').click(); } catch(_){}
+    $('dmsg').style.color = 'var(--bad)'; $('dmsg').textContent = 'Camera did not open inside the app. Allow camera permission for this site and press Flip, or use “Use phone camera app”.';
   }
 }
 $('dcam').onclick = () => { $('camd').showModal(); startD(); };
@@ -527,6 +593,8 @@ $('save').onclick = async () => {
     dn: $('dn').value.trim(), dp: $('dp').value.trim(),
     photoId: editing ? editing.photoId || null : null, photoDrive: editing ? editing.photoDrive || null : null,
     driverPhotoId: editing ? editing.driverPhotoId || null : null, driverPhotoDrive: editing ? editing.driverPhotoDrive || null : null,
+    // a renewed tanker leaves the checked lists; editing keeps its check marks
+    checkLog: renewing ? {} : {...(editing && editing.checkLog || {})},
     updated: Date.now()};
   try {
     if (newBlob) {
