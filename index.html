@@ -45,6 +45,7 @@
 <main class="wrap">
   <div class="viewbar" id="viewbar" hidden></div>
 
+  <div id="routes" class="routes"></div>
   <button type="button" class="histbtn" data-view="hist">📅 Checked history — last 15 days</button>
   <div id="list"></div>
 
@@ -79,7 +80,7 @@
   <label for="no">Truck number</label><input id="no" placeholder="e.g. ना ४ ख ३४६८" autocomplete="off">
   <label>जाँच गरेको मिति (वि.सं.)</label><div class="d3" id="d1"></div>
   <label>आगामी जाँच मिति (वि.सं.)</label><div class="d3" id="d2"></div>
-  <label for="route">Route</label><input id="route" placeholder="e.g. Amlekhgunj – Thankot">
+  <label for="routeSel">Route</label><select id="routeSel"></select><input id="route" placeholder="Write the route" hidden>
   <label for="on">Owner name</label><input id="on">
   <label for="op">Owner phone</label><input id="op" type="tel" inputmode="tel">
   <label for="dn">Current driver name</label><input id="dn">

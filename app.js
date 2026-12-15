@@ -69,6 +69,13 @@ const setMeta = (k,v) => dbPut('meta', {k, v});
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 
 /* ---------- state ---------- */
+const ROUTES = ['अमलेखगंज - भलवारी', 'अमलेखगंज - बिराटनगर', 'अमलेखगंज - थानकोट', 'अमलेखगंज - बिरगञ्ज', 'अमलेखगंज - जनकपुर', 'अमलेखगंज अन्तर्गत', 'अमलेखगंज - पोखरा'];
+const OTHER = '__other';
+let routeF = null;      // route filter chosen from the route summary (null = all routes)
+const routeOf = t => ROUTES.includes(t.route) ? t.route : OTHER;
+$('routeSel').innerHTML = '<option value="">— Select route —</option>' + ROUTES.map(r => `<option>${r}</option>`).join('') + `<option value="${OTHER}">अन्य (आफैं लेख्ने)</option>`;
+$('routeSel').onchange = () => { $('route').hidden = $('routeSel').value !== OTHER; if (!$('route').hidden) $('route').focus(); };
+const getRoute = () => $('routeSel').value === OTHER ? $('route').value.trim() : $('routeSel').value;
 let trucks = [], limit = 7, view = 'all', editing = null, newBlob = null, newSrc = null, urls = [];
 
 /* ---------- helpers ---------- */
@@ -111,7 +118,7 @@ async function render(){
   $('s4').textContent = all.filter(x => x.s.n === -1).length;
   $('s5').textContent = all.filter(x => isChecked(x.t)).length;
   document.querySelectorAll('[data-view]').forEach(el => el.classList.toggle('active', el.dataset.view === view));
-  const f = all.filter(x => inView(x) && (!q || [x.t.no, x.t.route, x.t.dn, x.t.on].join(' ').toLowerCase().includes(q)))
+  const f = all.filter(x => inView(x) && (!routeF || routeOf(x.t) === routeF) && (!q || [x.t.no, x.t.route, x.t.dn, x.t.on].join(' ').toLowerCase().includes(q)))
                .sort((a,b) => {
                  if (view === 'chk') return (b.t.checkLog[adKey()] || 0) - (a.t.checkLog[adKey()] || 0);
                  // Expired tankers first: 1 day expired, then 2 days, 3 days, etc.
@@ -122,8 +129,9 @@ async function render(){
                  return a.s.n - b.s.n;
                });
   const vb = $('viewbar');
-  vb.hidden = view === 'all';
-  if (view !== 'all') vb.innerHTML = `<span>${VIEW_NAME[view]}: ${f.length}</span><button type="button" class="g" id="viewAll">✕ Show all</button>`;
+  vb.hidden = view === 'all' && !routeF;
+  if (!vb.hidden) vb.innerHTML = `<span>${[view !== 'all' ? VIEW_NAME[view] : '', routeF ? (routeF === OTHER ? 'अन्य रुट' : routeF) : ''].filter(Boolean).join(' · ')}: ${f.length}</span><button type="button" class="g" id="viewAll">✕ Show all</button>`;
+  renderRoutes(all);
   if (view === 'hist' && f.length){ renderHistory(f); return; }
   if (!f.length){
     $('list').innerHTML = '<div class="empty">' + (view !== 'all' ? 'No tankers in this list.' : trucks.length ? 'No match found' : 'No tankers yet.<br>Tap “+ Add” to add the first one.') + '</div>';
@@ -132,7 +140,7 @@ async function render(){
   $('list').innerHTML = f.slice(0, limit).map(({t,s}) => `<div class="card">
     <div class="info">
       <div class="head">${t.driverPhotoId ? `<img class="avatar" data-dp="${t.driverPhotoId}" alt="Driver">` : '<div class="avatar ph">👤</div>'}<div class="no">${esc(t.no)}</div></div>
-      <div class="row">Route: ${esc(t.route) || '—'}</div>
+      <div class="row rt"><span class="rt-l">Route:</span> <b class="rt-v">${esc(t.route) || '—'}</b></div>
       <div class="row date-row">जाँच गरेको मिति: <b class="date-value">${fmtNP(t.last)}</b></div>
       <div class="row date-row">आगामी जाँच मिति: <b class="date-value">${fmtNP(t.next)}</b></div>
       <span class="tag ${s.c}">${s.t}</span>
@@ -219,6 +227,18 @@ $('list').onclick = async e => {
 };
 $('bigx').onclick = () => $('bigd').close();
 
+/* ---------- route-wise count (whole fleet) ---------- */
+function renderRoutes(all){
+  const cnt = {}; all.forEach(x => { const k = routeOf(x.t); cnt[k] = (cnt[k] || 0) + 1; });
+  const chip = (k, label, n) => `<button type="button" class="rchip${routeF === k ? ' on' : ''}" data-rt="${k}"><span>${label}</span><b>${n}</b></button>`;
+  $('routes').innerHTML = `<div class="rtitle">Route-wise tankers <b>कुल ${all.length}</b></div><div class="rgrid">` +
+    ROUTES.map(r => chip(r, r, cnt[r] || 0)).join('') + (cnt[OTHER] ? chip(OTHER, 'अन्य रुट', cnt[OTHER]) : '') + '</div>';
+}
+document.addEventListener('click', e => {
+  const c = e.target.closest && e.target.closest('[data-rt]'); if (!c) return;
+  routeF = routeF === c.dataset.rt ? null : c.dataset.rt; limit = 7; render();
+});
+
 /* ---------- checked history: date-wise record of the last 15 days ---------- */
 function renderHistory(f){
   const days = histKeys().map(k => {
@@ -246,7 +266,7 @@ $('list').addEventListener('change', async e => {
 });
 function setView(v){ view = (v === view && v !== 'all') ? 'all' : v; limit = view === 'all' ? 7 : 30; render(); window.scrollTo({top: 0}); }
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
-document.addEventListener('click', e => { if (e.target.id === 'viewAll') setView('all'); });
+document.addEventListener('click', e => { if (e.target.id === 'viewAll') { routeF = null; setView('all'); } });
 function refreshDay(){                         // a new day starts: tomorrow's check marks start empty
   const m = dayMsNow(); if (m === todayMs) return;
   todayMs = m; tb = ms2bs(m); $('today').textContent = 'आज: ' + fmtNP(tb); render();
@@ -271,7 +291,9 @@ function openForm(t, title, hint){
   renewing = title === 'Renew calibration';
   editing = t || null; newBlob = null; newSrc = null; stopCam();
   $('ft').textContent = title || 'Add tanker';
-  $('no').value = t ? t.no : ''; $('route').value = t ? t.route || '' : '';
+  $('no').value = t ? t.no : ''; { const r = t ? t.route || '' : '';
+    $('routeSel').value = !r ? '' : ROUTES.includes(r) ? r : OTHER;
+    $('route').value = ROUTES.includes(r) ? '' : r; $('route').hidden = $('routeSel').value !== OTHER; }
   $('on').value = t ? t.on || '' : ''; $('op').value = t ? t.op || '' : '';
   $('dn').value = t ? t.dn || '' : ''; $('dp').value = t ? t.dp || '' : '';
   mkDate($('d1'), t && t.last); mkDate($('d2'), t && t.next);
@@ -588,8 +610,9 @@ $('dclr').onclick = () => { newDriver = null; delDriver = true; showDriver(null)
 $('save').onclick = async () => {
   const no = $('no').value.trim();
   if (!no) { $('fmsg').style.color = 'var(--bad)'; $('fmsg').textContent = 'Enter the truck number.'; $('no').focus(); return; }
+  if (!getRoute()) { $('fmsg').style.color = 'var(--bad)'; $('fmsg').textContent = 'Select the route.'; $('routeSel').focus(); return; }
   const o = {id: editing ? editing.id : uid(), no, last: rd($('d1')), next: rd($('d2')),
-    route: $('route').value.trim(), on: $('on').value.trim(), op: $('op').value.trim(),
+    route: getRoute(), on: $('on').value.trim(), op: $('op').value.trim(),
     dn: $('dn').value.trim(), dp: $('dp').value.trim(),
     photoId: editing ? editing.photoId || null : null, photoDrive: editing ? editing.photoDrive || null : null,
     driverPhotoId: editing ? editing.driverPhotoId || null : null, driverPhotoDrive: editing ? editing.driverPhotoDrive || null : null,

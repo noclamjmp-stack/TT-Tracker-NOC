@@ -187,3 +187,19 @@ img.avatar{cursor:pointer}
 .hno{font-weight:900;color:#0a2a52;min-width:0;flex:none;max-width:42%;overflow-wrap:anywhere}
 .hmid{flex:1;min-width:0;color:#5b7390;font-size:13px;overflow-wrap:anywhere}
 .hmeta{flex:none;text-align:right;font-size:12px;color:#5b7390;line-height:1.3}
+
+/* ---- v33: fixed routes + route-wise count ---- */
+#routeSel{width:100%}
+.routes{margin:10px 0 4px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px}
+.rtitle{display:flex;justify-content:space-between;align-items:center;font-weight:900;color:#123f78;margin-bottom:8px}
+.rtitle b{background:#0750a5;color:#fff;border-radius:20px;padding:1px 10px;font-size:13px}
+.rgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.rchip{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 10px;border-radius:10px;background:#eef5ff;color:#123f78;border:1.5px solid #c9defa;font-size:13px;font-weight:800;text-align:left}
+.rchip b{background:#fff;border-radius:20px;padding:0 8px;min-width:24px;text-align:center}
+.rchip.on{background:#0750a5;color:#fff;border-color:#0750a5}
+.rchip.on b{color:#0750a5}
+
+/* ---- v35: bigger, bold, colourful route line on each card ---- */
+.row.rt{font-size:17px;line-height:1.35;margin:4px 0}
+.rt-l{font-weight:800;color:#b45309}
+.rt-v{font-weight:900;color:#c2410c;background:#fff4e6;border:1px solid #fdba74;border-radius:8px;padding:1px 8px;display:inline-block}
