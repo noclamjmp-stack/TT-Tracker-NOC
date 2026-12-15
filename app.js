@@ -72,7 +72,21 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7
 const ROUTES = ['अमलेखगंज - भलवारी', 'अमलेखगंज - बिराटनगर', 'अमलेखगंज - थानकोट', 'अमलेखगंज - बिरगञ्ज', 'अमलेखगंज - जनकपुर', 'अमलेखगंज अन्तर्गत', 'अमलेखगंज - पोखरा'];
 const OTHER = '__other';
 let routeF = null;      // route filter chosen from the route summary (null = all routes)
-const routeOf = t => ROUTES.includes(t.route) ? t.route : OTHER;
+// Match any way a route was written before (Nepali / English, different spellings) to one of the fixed routes
+function canonRoute(r){
+  r = String(r || '').trim(); if (!r) return null;
+  if (ROUTES.includes(r)) return r;
+  const s = r.toLowerCase().replace(/[\s\-–—._,\/()]+/g, '');
+  if (/[भब]ल[वब]ा?र|bhal[wb]ar|bal[wb]ar/.test(s)) return ROUTES[0];                          // भलवारी
+  if (/[बव]ी?िराट|[बव][िी]राट|birat/.test(s)) return ROUTES[1];                                 // बिराटनगर
+  if (/थानकोट|थनकोट|thankot|thanko/.test(s)) return ROUTES[2];                                    // थानकोट
+  if (/[बव][िी]र[गग]|birgunj|birganj|birgan|virgunj/.test(s)) return ROUTES[3];                  // बिरगञ्ज
+  if (/जनकपुर|janakpur|janakpu/.test(s)) return ROUTES[4];                                        // जनकपुर
+  if (/अन्तर्गत|अन्तरगत|अन्तर्गत|antargat|antarg/.test(s)) return ROUTES[5];                    // अन्तर्गत
+  if (/पोखरा|pokhara|pokhra/.test(s)) return ROUTES[6];                                          // पोखरा
+  return null;
+}
+const routeOf = t => canonRoute(t.route) || OTHER;
 $('routeSel').innerHTML = '<option value="">— Select route —</option>' + ROUTES.map(r => `<option>${r}</option>`).join('') + `<option value="${OTHER}">अन्य (आफैं लेख्ने)</option>`;
 $('routeSel').onchange = () => { $('route').hidden = $('routeSel').value !== OTHER; if (!$('route').hidden) $('route').focus(); };
 const getRoute = () => $('routeSel').value === OTHER ? $('route').value.trim() : $('routeSel').value;
@@ -291,7 +305,7 @@ function openForm(t, title, hint){
   renewing = title === 'Renew calibration';
   editing = t || null; newBlob = null; newSrc = null; stopCam();
   $('ft').textContent = title || 'Add tanker';
-  $('no').value = t ? t.no : ''; { const r = t ? t.route || '' : '';
+  $('no').value = t ? t.no : ''; { const r = t ? (canonRoute(t.route) || t.route || '') : '';
     $('routeSel').value = !r ? '' : ROUTES.includes(r) ? r : OTHER;
     $('route').value = ROUTES.includes(r) ? '' : r; $('route').hidden = $('routeSel').value !== OTHER; }
   $('on').value = t ? t.on || '' : ''; $('op').value = t ? t.op || '' : '';
@@ -671,7 +685,7 @@ $('impf').onchange = async e => {
   const rows = parseCSV(await f.text());
   if (!rows.length || !/truck/i.test(rows[0][0] || '')) { setBk('⚠ This does not look like a CSV exported from this app.', true); return; }
   const list = rows.slice(1).filter(r => (r[0] || '').trim()).map(r => ({no:r[0].trim(), last:parseFmt(r[1]), next:parseFmt(r[2]),
-    route:(r[4]||'').trim(), on:(r[5]||'').trim(), op:(r[6]||'').trim(), dn:(r[7]||'').trim(), dp:(r[8]||'').trim()}));
+    route:canonRoute(r[4]) || (r[4]||'').trim(), on:(r[5]||'').trim(), op:(r[6]||'').trim(), dn:(r[7]||'').trim(), dp:(r[8]||'').trim()}));
   if (!list.length) { setBk('⚠ No tankers found in the file.', true); return; }
   const have = list.filter(x => trucks.some(t => t.no === x.no)).length;
   if (!await ask('Import ' + list.length + ' tankers?', have + ' already exist and will be updated (photos are kept). ' + (list.length - have) + ' will be added. Photos are not part of a CSV file.', 'Yes, import')) return;
@@ -814,6 +828,8 @@ addEventListener('appinstalled', () => { $('inst').hidden = true; });
 (async function init(){
   try { trucks = await dbAll('trucks'); }
   catch(e){ setBk('⚠ This browser blocked local storage, so data cannot be saved. Try Chrome or Safari (not private mode).', true); }
+  // one-time tidy: write the fixed route name on every tanker whose route was typed differently
+  for (const t of trucks){ const c = canonRoute(t.route); if (c && c !== t.route){ t.route = c; t.updated = Date.now(); try { await dbPut('trucks', t); } catch(e){} } }
   render(); showBk();
   // Show a reminder popup on the day a truck reaches exactly 7 days before expiry.
   // The daily marker prevents the same popup reappearing on every app refresh.
