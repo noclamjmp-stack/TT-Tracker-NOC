@@ -246,7 +246,7 @@ function renderRoutes(all){
   const cnt = {}; all.forEach(x => { const k = routeOf(x.t); cnt[k] = (cnt[k] || 0) + 1; });
   const chip = (k, label, n) => `<button type="button" class="rchip${routeF === k ? ' on' : ''}" data-rt="${k}"><span>${label}</span><b>${n}</b></button>`;
   $('routes').innerHTML = `<div class="rtitle">Route-wise tankers <b>कुल ${all.length}</b></div><div class="rgrid">` +
-    ROUTES.map(r => chip(r, r, cnt[r] || 0)).join('') + (cnt[OTHER] ? chip(OTHER, 'अन्य रुट', cnt[OTHER]) : '') + '</div>';
+    ROUTES.map(r => chip(r, r, cnt[r] || 0)).join('') + chip(OTHER, 'अन्य रुट', cnt[OTHER] || 0) + '</div>';
 }
 document.addEventListener('click', e => {
   const c = e.target.closest && e.target.closest('[data-rt]'); if (!c) return;
