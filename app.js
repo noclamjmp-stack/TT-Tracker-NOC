@@ -235,7 +235,8 @@ $('list').onclick = async e => {
   else if (b.dataset.x) {
     if (await ask('Delete tanker?', 'Delete ' + t.no + '? This cannot be undone. (A copy already in Google Drive stays there.)', 'Yes, delete', true)) {
       await dbDel('trucks', t.id); if (t.photoId) await dbDel('photos', t.photoId); if (t.driverPhotoId) await dbDel('photos', t.driverPhotoId);
-      trucks = trucks.filter(x => x.id !== t.id); render();
+      { const d = {...((await getMeta('deleted')) || {})}; d[t.id] = Date.now(); await setMeta('deleted', d); }
+      trucks = trucks.filter(x => x.id !== t.id); render(); autoSync();
     }
   }
 };
@@ -276,7 +277,7 @@ $('list').addEventListener('change', async e => {
   const ks = Object.keys(t.checkLog).sort(); while (ks.length > 90) delete t.checkLog[ks.shift()];   // keep 90 days
   t.updated = Date.now();
   try { await dbPut('trucks', t); } catch(err){ setBk('⚠ Could not save the check mark on this phone.', true); }
-  render();
+  render(); autoSync();
 });
 function setView(v){ view = (v === view && v !== 'all') ? 'all' : v; limit = view === 'all' ? 7 : 30; render(); window.scrollTo({top: 0}); }
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
@@ -650,7 +651,7 @@ $('save').onclick = async () => {
     await dbPut('trucks', o);
   } catch(e){ $('fmsg').style.color = 'var(--bad)'; $('fmsg').textContent = 'Could not save on this phone (storage full?).'; return; }
   const i = trucks.findIndex(x => x.id === o.id); if (i >= 0) trucks[i] = o; else trucks.push(o);
-  $('dlg').close(); render();
+  $('dlg').close(); render(); autoSync();
 };
 
 /* ---------- CSV export / import ---------- */
@@ -756,11 +757,60 @@ async function upload(name, mime, blob, parent, existingId){
 }
 const safe = s => String(s).replace(/[^\w\u0900-\u097F-]+/g, '_').slice(0, 40);
 
+/* ---------- shared sync (all phones use the same Google account / "Tanker Backup" folder) ---------- */
+async function findData(folder, it){          // newest data.json in the folder, or null
+  const q = encodeURIComponent(`name='data.json' and '${folder}' in parents and trashed=false`);
+  const j = await (await gfetch(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&fields=files(id)`, {interactive: it})).json();
+  return j.files && j.files[0] ? j.files[0].id : null;
+}
+async function pullPhotos(t, it){             // download certificate / driver photos this phone does not have yet
+  let miss = 0;
+  for (const [pid, did] of [['photoId', 'photoDrive'], ['driverPhotoId', 'driverPhotoDrive']]){
+    if (t[pid] && t[did] && !(await dbGet('photos', t[pid]))){
+      try { const blob = await (await gfetch(`https://www.googleapis.com/drive/v3/files/${t[did]}?alt=media`, {interactive: it})).blob();
+        await dbPut('photos', {id: t[pid], blob}); } catch(e){ miss++; }
+    }
+  }
+  return miss;
+}
+// Merge what another phone saved: per tanker the newer edit wins; earlier days' check marks from both are kept; deletions are remembered.
+async function mergeRemote(remote, it){
+  const del = {...((await getMeta('deleted')) || {})}, rdel = remote.deleted || {};
+  for (const k in rdel) del[k] = Math.max(del[k] || 0, rdel[k]);
+  await setMeta('deleted', del);
+  let changed = 0, miss = 0; const today = adKey();
+  for (const l of [...trucks]) if (del[l.id] && del[l.id] > (l.updated || 0)) {
+    await dbDel('trucks', l.id); if (l.photoId) await dbDel('photos', l.photoId); if (l.driverPhotoId) await dbDel('photos', l.driverPhotoId);
+    trucks = trucks.filter(x => x.id !== l.id); changed++;
+  }
+  for (const r of remote.trucks || []){
+    if (del[r.id] && del[r.id] > (r.updated || 0)) continue;
+    const i = trucks.findIndex(x => x.id === r.id), l = trucks[i];
+    if (!l){ miss += await pullPhotos(r, it); await dbPut('trucks', r); trucks.push(r); changed++; continue; }
+    const rNewer = (r.updated || 0) > (l.updated || 0), win = rNewer ? r : l, lose = rNewer ? l : r;
+    const old = {...(lose.checkLog || {})}; delete old[today];
+    const merged = {...win, checkLog: {...old, ...(win.checkLog || {})}};
+    if (!rNewer && JSON.stringify(merged.checkLog) === JSON.stringify(l.checkLog || {})) continue;
+    if (rNewer) miss += await pullPhotos(merged, it);
+    await dbPut('trucks', merged); trucks[i] = merged; changed++;
+  }
+  return {changed, miss};
+}
+let syncTimer = null;       // quiet sync a few seconds after any change, when Google sign-in is still valid
+function autoSync(){
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => { if (!busy && cfgOK() && localStorage.getItem('gd_connected') && token && Date.now() < tokExp - 60000) backupNow(false); }, 4000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) autoSync(); });
+
 async function backupNow(it){
   if (busy) return; busy = true; $('bkNow').disabled = true;
   try {
     setBk('Signing in to Google…'); await getToken(it);
     const folder = await ensureFolder(it);
+    const rid = await findData(folder, it);                       // shared data file (same Google account on every phone)
+    if (rid){ setBk('Checking Drive for changes from other phones…'); const m = await mergeRemote(await (await gfetch(`https://www.googleapis.com/drive/v3/files/${rid}?alt=media`, {interactive: it})).json()); if (m.changed) render(); }
+    if (!rid && !trucks.length) { setBk('Nothing to back up yet.'); return; }
     const todo = trucks.filter(t => t.photoId && !t.photoDrive); let n = 0;
     for (const t of todo){
       const p = await dbGet('photos', t.photoId); if (!p) continue;
@@ -776,8 +826,8 @@ async function backupNow(it){
       await dbPut('trucks', t); setBk('Uploading driver photos ' + (++n2) + ' / ' + todo2.length + ' …');
     }
     setBk('Saving data file…');
-    const blob = new Blob([JSON.stringify({app:'tanker-tracker', version:1, exportedAt:new Date().toISOString(), trucks})], {type:'application/json'});
-    let fid = await getMeta('dataFileId');
+    const blob = new Blob([JSON.stringify({app:'tanker-tracker', version:2, exportedAt:new Date().toISOString(), trucks, deleted: (await getMeta('deleted')) || {}})], {type:'application/json'});
+    let fid = rid;
     try { fid = await upload('data.json', 'application/json', blob, folder, fid); }
     catch(e){ if (fid && / 404 /.test(e.message)) fid = await upload('data.json', 'application/json', blob, folder, null); else throw e; }
     await setMeta('dataFileId', fid); await setMeta('lastBackup', Date.now()); await setMeta('lastBackupCount', trucks.length);
@@ -789,31 +839,16 @@ $('bkNow').onclick = () => backupNow(true);
 
 $('rest').onclick = async () => {
   if (busy) return;
-  if (!await ask('Restore from Google Drive?', 'This copies the tankers and photos from your “Tanker Backup” folder into this phone. Tankers with the same ID are replaced by the backup version.', 'Yes, restore')) return;
+  if (!await ask('Get changes from Google Drive?', 'This brings in tankers and photos saved from the other phone. For each tanker the newer edit wins, and nothing newer on this phone is overwritten.', 'Yes, get changes')) return;
   busy = true;
   try {
     setBk('Signing in to Google…'); await getToken(true);
-    const folder = await ensureFolder(true);
-    const q = encodeURIComponent(`name='data.json' and '${folder}' in parents and trashed=false`);
-    const j = await (await gfetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`, {interactive: true})).json();
-    if (!j.files || !j.files[0]) throw new Error('No backup found in the “Tanker Backup” folder.');
-    const data = await (await gfetch(`https://www.googleapis.com/drive/v3/files/${j.files[0].id}?alt=media`, {interactive: true})).json();
-    const list = data.trucks || []; let n = 0, miss = 0;
-    for (const t of list){
-      if (t.photoId && t.photoDrive && !(await dbGet('photos', t.photoId))){
-        try { const blob = await (await gfetch(`https://www.googleapis.com/drive/v3/files/${t.photoDrive}?alt=media`, {interactive: true})).blob();
-          await dbPut('photos', {id: t.photoId, blob}); } catch(e){ miss++; t.photoDrive = null; }
-      }
-      if (t.driverPhotoId && t.driverPhotoDrive && !(await dbGet('photos', t.driverPhotoId))){
-        try { const blob = await (await gfetch(`https://www.googleapis.com/drive/v3/files/${t.driverPhotoDrive}?alt=media`, {interactive: true})).blob();
-          await dbPut('photos', {id: t.driverPhotoId, blob}); } catch(e){ miss++; t.driverPhotoDrive = null; }
-      }
-      await dbPut('trucks', t);
-      const i = trucks.findIndex(x => x.id === t.id); if (i >= 0) trucks[i] = t; else trucks.push(t);
-      if (++n % 10 === 0) setBk('Restoring ' + n + ' / ' + list.length + ' …');
-    }
-    await setMeta('dataFileId', j.files[0].id); render();
-    setBk('✅ Restored ' + n + ' tankers.' + (miss ? ' ' + miss + ' photo(s) could not be downloaded.' : ''));
+    const folder = await ensureFolder(true), rid = await findData(folder, true);
+    if (!rid) throw new Error('No backup found in the “Tanker Backup” folder.');
+    const data = await (await gfetch(`https://www.googleapis.com/drive/v3/files/${rid}?alt=media`, {interactive: true})).json();
+    const m = await mergeRemote(data, true);
+    await setMeta('dataFileId', rid); render();
+    setBk('✅ Done. ' + m.changed + ' tanker(s) updated from Drive.' + (m.miss ? ' ' + m.miss + ' photo(s) could not be downloaded.' : ''));
   } catch(e){ setBk('⚠ ' + e.message, true); }
   finally { busy = false; }
 };
@@ -838,9 +873,8 @@ addEventListener('appinstalled', () => { $('inst').hidden = true; });
   if (smsQueue.length) setTimeout(showNextSms, 450);
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-  // Daily automatic backup: tries quietly once when the app opens; if Google needs a tap, it shows a reminder.
-  const last = await getMeta('lastBackup');
-  if (cfgOK() && localStorage.getItem('gd_connected') && (!last || Date.now() - last > 864e5) && trucks.length){
+  // Automatic sync: every time the app opens it quietly merges with the shared Drive copy (if Google needs a tap, a reminder shows).
+  if (cfgOK() && localStorage.getItem('gd_connected')){
     let tries = 0; const t = setInterval(() => { if (window.google && google.accounts) { clearInterval(t); backupNow(false); } else if (++tries > 20) clearInterval(t); }, 500);
   }
 })();
